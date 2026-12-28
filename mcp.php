@@ -131,7 +131,7 @@ function tool_catalogue(): array
         ],
         [
             'name' => 'list_tasks',
-            'description' => 'List tasks, newest first. Optional filters.',
+            'description' => 'List tasks, newest first. Each task includes new_messages (messages since this token last read it with get_task) and last_message_by (agent name of the newest message). Optional filters.',
             'inputSchema' => [
                 'type' => 'object',
                 'properties' => [
@@ -141,12 +141,13 @@ function tool_catalogue(): array
                         'description' => 'Only tasks with this status.',
                     ],
                     'project' => ['type' => 'string', 'description' => 'Only tasks of this project (name or id).'],
+                    'new_for_me' => ['type' => 'boolean', 'description' => 'Only tasks with new messages since this token last read them with get_task.'],
                 ],
             ],
         ],
         [
             'name' => 'get_task',
-            'description' => 'Get one task with all its messages. Pass claim_id of your own claim to extend the lease.',
+            'description' => 'Get one task with all its messages. Marks all its messages as read for this token. Pass claim_id of your own claim to extend the lease.',
             'inputSchema' => [
                 'type' => 'object',
                 'properties' => [
@@ -168,7 +169,7 @@ function tool_catalogue(): array
         ],
         [
             'name' => 'add_message',
-            'description' => 'Add a message to a task. With your claim_id: extends the lease. With is_question=true (needs claim_id): the task waits as "question" until answered.',
+            'description' => 'Add a message to a task. With your claim_id: extends the lease. With is_question=true (needs claim_id): the task waits as "question" until answered. If an answered question already used all attempts, the task becomes failed.',
             'inputSchema' => [
                 'type' => 'object',
                 'properties' => [
@@ -196,11 +197,12 @@ function tool_catalogue(): array
         ],
         [
             'name' => 'cancel_task',
-            'description' => 'Cancel a task in open, claimed or question.',
+            'description' => 'Cancel a task in open or question. A claimed task can only be cancelled with the claim_id of your own claim.',
             'inputSchema' => [
                 'type' => 'object',
                 'properties' => [
                     'task_id' => ['type' => 'integer', 'description' => 'Task id.'],
+                    'claim_id' => ['type' => 'string', 'description' => 'Claim id from claim_task. Required for a claimed task.'],
                 ],
                 'required' => ['task_id'],
             ],
