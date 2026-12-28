@@ -95,6 +95,8 @@ php -r 'echo password_hash("DEIN-ANSICHTSPASSWORT", PASSWORD_DEFAULT), PHP_EOL;'
 
 Den Hash in `config.php` (oder `config.local.php`) als `view_password_hash` eintragen. Die Seite ist dann unter `https://formhabr.com/ai-messages/uebersicht.php` erreichbar. Sie kann nur ansehen und filtern; Tokens stehen nicht in der Seite.
 
+Aufbau: Kopfbereich mit Name und Abmelden, Filter nach Projekt und Status, Projektkarten mit farbigen Status-Abzeichen. Jede Aufgabe zeigt Zeiten, Versuche und Ergebnis; Auftrag und Nachrichten stehen in aufklappbaren Bereichen (`<details>`, ohne JavaScript). Das Layout ist mobil zuerst gebaut und funktioniert am Desktop genauso. Helles und dunkles Schema folgen `prefers-color-scheme`. Alles steckt inline in `uebersicht.php`: keine Skripte, keine CDNs, keine Web-Fonts, keine externen Ressourcen.
+
 ### 4. Endpunkt einrichten
 
 Im Webserver den Projektordner mit HTTPS unter dem Unterordner `/ai-messages/` bereitstellen (in aaPanel z. B. als Alias oder Unterordner der Seite `formhabr.com`). Der MCP-Endpunkt ist dann `https://formhabr.com/ai-messages/mcp.php`, die Ansichtsseite `https://formhabr.com/ai-messages/uebersicht.php`.
@@ -343,6 +345,8 @@ These files are in `.gitignore` and never pushed: `config.php` (from `cp config.
 ### 3a. Overview page
 
 `uebersicht.php` shows projects, tasks and messages. It is protected by a password: create a hash with `password_hash` (see the German section) and set it as `view_password_hash` in `config.php` or `config.local.php`. The page can only view and filter.
+
+Layout: a header with the name and a logout button, filters for project and status, and project cards with colored status badges. Each task shows times, attempts and the result; the task body and the messages are in collapsible sections (`<details>`, no JavaScript). The layout is mobile first and works the same on desktop. Light and dark mode follow `prefers-color-scheme`. Everything is inline in `uebersicht.php`: no scripts, no CDNs, no web fonts, no external resources.
 
 ### 4. Set up the endpoint
 
