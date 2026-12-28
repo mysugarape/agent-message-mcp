@@ -98,6 +98,12 @@ function page_head(string $title): void
   --done-bg: #dff3e6;     --done-fg: #13603a;
   --failed-bg: #fce4e4;   --failed-fg: #ad2424;
   --cancelled-bg: #eaeef3; --cancelled-fg: #475261;
+  --chat-left-bg: #ffffff;  --chat-left-border: #e1e6ee;
+  --chat-right-bg: #e9f0ff; --chat-right-border: #cfdcfa;
+  --av0-bg: #dbe6ff; --av0-fg: #2146b5;
+  --av1-bg: #f7e8cb; --av1-fg: #7a5200;
+  --av2-bg: #d8efe3; --av2-fg: #156040;
+  --av3-bg: #e9e1fb; --av3-fg: #55309f;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -120,6 +126,12 @@ function page_head(string $title): void
     --done-bg: #143627;     --done-fg: #a2e1ba;
     --failed-bg: #44201f;   --failed-fg: #ffb5b1;
     --cancelled-bg: #27313d; --cancelled-fg: #bcc7d5;
+    --chat-left-bg: #1b232e;  --chat-left-border: #2b3645;
+    --chat-right-bg: #1c2b4a; --chat-right-border: #2e4270;
+    --av0-bg: #22355f; --av0-fg: #b9cbff;
+    --av1-bg: #3d2f12; --av1-fg: #ffd489;
+    --av2-bg: #143627; --av2-fg: #a2e1ba;
+    --av3-bg: #33204f; --av3-fg: #ddc2ff;
   }
 }
 *, *::before, *::after { box-sizing: border-box; }
@@ -261,13 +273,47 @@ details.fold > summary:hover { color: var(--text); }
 details.fold > summary .count { font-weight: 500; color: var(--faint); }
 .fold-body { margin-top: 10px; font-size: .93rem; }
 
-/* Nachrichten */
-.messages { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
-.messages li { padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); }
-.msg-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin-bottom: 3px; }
-.msg-agent { font-size: .8rem; font-weight: 650; color: var(--text); }
-.msg-time { font-size: .76rem; color: var(--faint); font-variant-numeric: tabular-nums; }
-.messages .prose { font-size: .9rem; margin: 0; }
+/* Nachrichten: Chatverlauf */
+.chat {
+  list-style: none; margin: 0; padding: 0;
+  display: flex; flex-direction: column; gap: 4px;
+}
+.chat-turn { display: flex; align-items: flex-end; gap: 8px; margin: 0; }
+.chat-turn.group-start { margin-top: 12px; }
+.chat-turn.right { justify-content: flex-end; }
+.chat-avatar {
+  flex: none; display: grid; place-items: center; width: 30px; height: 30px; margin-bottom: 2px;
+  border-radius: 50%; font-size: .74rem; font-weight: 700;
+  background: var(--av-bg, var(--surface-2)); color: var(--av-fg, var(--muted));
+}
+.chat-turn.tone-0 .chat-avatar { --av-bg: var(--av0-bg); --av-fg: var(--av0-fg); }
+.chat-turn.tone-1 .chat-avatar { --av-bg: var(--av1-bg); --av-fg: var(--av1-fg); }
+.chat-turn.tone-2 .chat-avatar { --av-bg: var(--av2-bg); --av-fg: var(--av2-fg); }
+.chat-turn.tone-3 .chat-avatar { --av-bg: var(--av3-bg); --av-fg: var(--av3-fg); }
+.chat-stack { display: flex; flex-direction: column; gap: 3px; min-width: 0; max-width: calc(100% - 40px); }
+.chat-turn.right .chat-stack { align-items: flex-end; }
+.chat-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; padding: 0 4px; }
+.chat-name { font-size: .8rem; font-weight: 650; color: var(--text); overflow-wrap: anywhere; }
+.chat-time { font-size: .73rem; color: var(--faint); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.chat-latest {
+  display: inline-flex; align-items: center; gap: 5px; font-size: .66rem; font-weight: 650;
+  letter-spacing: .05em; text-transform: uppercase; color: var(--accent);
+}
+.chat-latest::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+.chat-bubble {
+  padding: 10px 13px; border-radius: 15px; max-width: 100%;
+  background: var(--chat-left-bg); border: 1px solid var(--chat-left-border); color: var(--text);
+}
+.chat-turn.left.group-start .chat-bubble { border-top-left-radius: 5px; }
+.chat-turn.right .chat-bubble { background: var(--chat-right-bg); border-color: var(--chat-right-border); }
+.chat-turn.right.group-start .chat-bubble { border-top-right-radius: 5px; }
+.chat-text { margin: 0; font-size: .93rem; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (min-width: 720px) {
+  .chat { gap: 5px; }
+  .chat-turn.group-start { margin-top: 14px; }
+  .chat-stack { max-width: min(76%, 38rem); }
+  .chat-text { font-size: .94rem; }
+}
 
 /* Leere Zustände, Fehler, Hinweise */
 .empty {
@@ -679,16 +725,57 @@ page_head('Übersicht');
 </details>
 <?php endif; ?>
 <?php if ($msgs !== []): ?>
+<?php
+    $msgCount = count($msgs);
+    // Erster Absender links, alle anderen rechts; Initialenfarbe je Absender.
+    $senders = [];
+    foreach ($msgs as $msg) {
+        $senderName = trim((string)$msg['agent']);
+        if ($senderName === '') {
+            $senderName = 'Unbekannt';
+        }
+        if (!in_array($senderName, $senders, true)) {
+            $senders[] = $senderName;
+        }
+    }
+    $prevAgent = null;
+?>
 <details class="fold">
-<summary>Nachrichten <span class="count">(<?= count($msgs) ?>)</span></summary>
-<ul class="messages">
-<?php foreach ($msgs as $msg): ?>
-<li>
-<div class="msg-head"><span class="msg-agent"><?= e((string)$msg['agent']) ?></span><span class="msg-time"><?= e((string)$msg['created_at']) ?></span></div>
-<p class="prose"><?= e((string)$msg['text']) ?></p>
+<summary>Nachrichten <span class="count">(<?= $msgCount ?>)</span></summary>
+<div class="fold-body">
+<ol class="chat" aria-label="Nachrichten">
+<?php foreach ($msgs as $mi => $msg): ?>
+<?php
+    $agent = trim((string)$msg['agent']);
+    if ($agent === '') {
+        $agent = 'Unbekannt';
+    }
+    $senderIndex = (int)array_search($agent, $senders, true);
+    $side = (count($senders) > 1 && $senderIndex > 0) ? 'right' : 'left';
+    $tone = $senderIndex % 4;
+    $groupStart = ($agent !== $prevAgent);
+    $isLast = ($mi === $msgCount - 1);
+    $initial = function_exists('mb_substr')
+        ? mb_strtoupper(mb_substr($agent, 0, 1, 'UTF-8'), 'UTF-8')
+        : strtoupper(substr($agent, 0, 1));
+    $turnClass = 'chat-turn ' . $side . ' tone-' . $tone . ($groupStart ? ' group-start' : '') . ($isLast ? ' latest' : '');
+?>
+<li class="<?= e($turnClass) ?>">
+<?php if ($side === 'left'): ?><span class="chat-avatar" aria-hidden="true"><?= e($initial) ?></span><?php endif; ?>
+<div class="chat-stack">
+<div class="chat-meta">
+<?php if ($groupStart): ?><span class="chat-name"><?= e($agent) ?></span><?php endif; ?>
+<span class="chat-time"><?= e((string)$msg['created_at']) ?></span>
+<?php if ($isLast): ?><span class="chat-latest">Neuester Stand</span><?php endif; ?>
+</div>
+<div class="chat-bubble"><p class="chat-text"><?= e((string)$msg['text']) ?></p></div>
+</div>
+<?php if ($side === 'right'): ?><span class="chat-avatar" aria-hidden="true"><?= e($initial) ?></span><?php endif; ?>
 </li>
+<?php $prevAgent = $agent; ?>
 <?php endforeach; ?>
-</ul>
+</ol>
+</div>
 </details>
 <?php endif; ?>
 </article>
