@@ -62,13 +62,18 @@ function bearer_token(): ?string
             }
         }
     }
-    if (preg_match('/^\s*Bearer\s+(\S+)\s*$/i', (string)$header, $match) === 1) {
+    if (preg_match('/^\\s*Bearer\\s+(\\S+)\\s*$/i', (string)$header, $match) === 1) {
         return $match[1];
     }
     return null;
 }
 
-/** @return array{name: string, role: string}|null */
+/**
+ * Jedes gültige Token ist gleichwertig. Ein alter Eintrag 'role' (oder eine
+ * gespeicherte Rolle) wird nicht ausgewertet.
+ *
+ * @return array{name: string}|null
+ */
 function authenticate(array $config, ?string $token): ?array
 {
     if ($token === null || $token === '') {
@@ -77,7 +82,8 @@ function authenticate(array $config, ?string $token): ?array
     foreach ($config['tokens'] as $entry) {
         $hash = $entry['hash'] ?? '';
         if (is_string($hash) && $hash !== '' && password_verify($token, $hash)) {
-            return ['name' => (string)($entry['name'] ?? $entry['role']), 'role' => (string)$entry['role']];
+            $name = trim((string)($entry['name'] ?? $entry['role'] ?? ''));
+            return ['name' => $name !== '' ? $name : 'agent'];
         }
     }
     return null;
@@ -94,7 +100,7 @@ function tool_catalogue(): array
     return [
         [
             'name' => 'create_project',
-            'description' => 'Create a project (category for tasks). Role: web.',
+            'description' => 'Create a project (category for tasks).',
             'inputSchema' => [
                 'type' => 'object',
                 'properties' => [
@@ -106,12 +112,12 @@ function tool_catalogue(): array
         ],
         [
             'name' => 'list_projects',
-            'description' => 'List all projects. Allowed for both roles.',
+            'description' => 'List all projects.',
             'inputSchema' => $none,
         ],
         [
             'name' => 'create_task',
-            'description' => 'Create a task in a project. The task is open immediately. Role: web.',
+            'description' => 'Create a task in a project. The task is open immediately.',
             'inputSchema' => [
                 'type' => 'object',
                 'properties' => [
@@ -125,7 +131,7 @@ function tool_catalogue(): array
         ],
         [
             'name' => 'list_tasks',
-            'description' => 'List tasks, newest first. Both roles. Optional filters.',
+            'description' => 'List tasks, newest first. Optional filters.',
             'inputSchema' => [
                 'type' => 'object',
                 'properties' => [
@@ -140,19 +146,19 @@ function tool_catalogue(): array
         ],
         [
             'name' => 'get_task',
-            'description' => 'Get one task with all its messages. Local role: pass claim_id to extend the lease.',
+            'description' => 'Get one task with all its messages. Pass claim_id of your own claim to extend the lease.',
             'inputSchema' => [
                 'type' => 'object',
                 'properties' => [
                     'task_id' => ['type' => 'integer', 'description' => 'Task id.'],
-                    'claim_id' => ['type' => 'string', 'description' => 'Only local role: claim id, extends the lease.'],
+                    'claim_id' => ['type' => 'string', 'description' => 'Optional: your own claim id from claim_task. Extends the lease.'],
                 ],
                 'required' => ['task_id'],
             ],
         ],
         [
             'name' => 'claim_task',
-            'description' => 'Claim the next open task. Role: lokal. Returns the task with a claim id and lease.',
+            'description' => 'Claim the next open task. Returns the task with a claim id and lease.',
             'inputSchema' => [
                 'type' => 'object',
                 'properties' => [
@@ -162,21 +168,21 @@ function tool_catalogue(): array
         ],
         [
             'name' => 'add_message',
-            'description' => 'Add a message to a task. Both roles. Local role needs a valid claim_id.',
+            'description' => 'Add a message to a task. With your claim_id: extends the lease. With is_question=true (needs claim_id): the task waits as "question" until answered.',
             'inputSchema' => [
                 'type' => 'object',
                 'properties' => [
                     'task_id' => ['type' => 'integer', 'description' => 'Task id.'],
                     'text' => ['type' => 'string', 'description' => 'Message text.'],
-                    'is_question' => ['type' => 'boolean', 'description' => 'Local role: true = question, the task waits as "question" until answered.'],
-                    'claim_id' => ['type' => 'string', 'description' => 'Local role only: claim id.'],
+                    'is_question' => ['type' => 'boolean', 'description' => 'true = question, needs your claim_id. The task waits as "question" until answered.'],
+                    'claim_id' => ['type' => 'string', 'description' => 'Your own claim id from claim_task. Required for is_question, extends the lease.'],
                 ],
                 'required' => ['task_id', 'text'],
             ],
         ],
         [
             'name' => 'finish_task',
-            'description' => 'Finish a claimed task with ok=true (done) or ok=false (failed). Role: lokal.',
+            'description' => 'Finish your claimed task with ok=true (done) or ok=false (failed). Needs the claim_id of your own claim.',
             'inputSchema' => [
                 'type' => 'object',
                 'properties' => [
@@ -190,7 +196,7 @@ function tool_catalogue(): array
         ],
         [
             'name' => 'cancel_task',
-            'description' => 'Cancel a task in open, claimed or question. Role: web.',
+            'description' => 'Cancel a task in open, claimed or question.',
             'inputSchema' => [
                 'type' => 'object',
                 'properties' => [
