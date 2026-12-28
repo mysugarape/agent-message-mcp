@@ -26,12 +26,13 @@ $config = [
         'charset' => 'utf8mb4',
     ],
 
-    // Ein Eintrag pro Token. 'role' ist 'web' oder 'lokal'.
-    // 'name' erscheint in Nachrichten als Absender.
+    // Ein Eintrag pro Agent, also zwei gleichwertige Token. Jedes Token darf
+    // alle neun Werkzeuge nutzen. 'name' erscheint in Nachrichten als Absender.
     // 'hash' = password_hash(Token, PASSWORD_DEFAULT).
+    // Ein alter Schlüssel 'role' wird ignoriert.
     'tokens' => [
-        // ['name' => 'web-agent',   'role' => 'web',   'hash' => '$2y$10$...'],
-        // ['name' => 'local-agent', 'role' => 'lokal', 'hash' => '$2y$10$...'],
+        // ['name' => 'agent-a', 'hash' => '$2y$10$...'],
+        // ['name' => 'agent-b', 'hash' => '$2y$10$...'],
     ],
 
     // Passwort-Hash der Ansichtsseite uebersicht.php (null = Seite aus).
