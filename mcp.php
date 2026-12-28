@@ -131,7 +131,7 @@ function tool_catalogue(): array
         ],
         [
             'name' => 'list_tasks',
-            'description' => 'List tasks, newest first. Each task includes new_messages (messages since this token last read it with get_task) and last_message_by (agent name of the newest message). Optional filters.',
+            'description' => 'List tasks, newest first. Each task includes new_messages (messages since this token last read it with get_task) and last_message_by (sender name of the newest message: display name from the overview page, or token name). Optional filters.',
             'inputSchema' => [
                 'type' => 'object',
                 'properties' => [
@@ -169,7 +169,7 @@ function tool_catalogue(): array
         ],
         [
             'name' => 'add_message',
-            'description' => 'Add a message to a task. With your claim_id: extends the lease. With is_question=true (needs claim_id): the task waits as "question" until answered. If an answered question already used all attempts, the task becomes failed.',
+            'description' => 'Add a message to a task. The sender is your display name from the overview page, or your token name if none is set. With your claim_id: extends the lease. With is_question=true (needs claim_id): the task waits as "question" until answered. If an answered question already used all attempts, the task becomes failed.',
             'inputSchema' => [
                 'type' => 'object',
                 'properties' => [
