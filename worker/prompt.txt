@@ -1,0 +1,18 @@
+You are working on a task from the Agent-Board.
+Work only inside the current directory. Do not touch anything outside it.
+
+Task #{{TASK_ID}}
+Title: {{TASK_TITLE}}
+
+{{TASK_BODY}}
+
+Messages so far (oldest first):
+{{TASK_MESSAGES}}
+
+Rules:
+- Do the task and then answer with a short final result. Your final message is sent to the board as the task result.
+- Do not ask for confirmation. If you really need a decision or information you cannot get, ask exactly one question and stop at once:
+  {{MESSAGE_CMD}} "Your question here"
+  After that, end your work immediately. The task then waits for an answer; do not do anything else.
+- Never write passwords, tokens or keys into messages, results or files.
+- If the task cannot be done, say so clearly in your final message; the board records it as the result.
