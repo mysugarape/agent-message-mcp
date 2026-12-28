@@ -122,7 +122,7 @@ Den Hash in `config.php` (oder `config.local.php`) als `view_password_hash` eint
 
 Bereich „Agenten“ (nur nach Login): je ein Textfeld für den Anzeigenamen pro Token, Speichern-Knopf, CSRF-Schutz wie bei allen Formularen. Ein Name steht in der Tabelle `agent_names` (Schlüssel `token_name` = `name` des Tokens in `config.php`, `display_name` höchstens 100 Zeichen). Ein leeres Feld löscht den Eintrag; dann gilt wieder der Token-Name. Die Konfiguration und die Token-Werte bleiben unberührt, und es werden keine Tokens oder Hashes angezeigt.
 
-Aufbau: Kopfbereich mit Name und Abmelden, Filter nach Projekt und Status, Projektkarten mit farbigen Status-Abzeichen. Jede Aufgabe zeigt Zeiten, Versuche und Ergebnis; Auftrag und Nachrichten stehen in aufklappbaren Bereichen (`<details>`, ohne JavaScript). Das Layout ist mobil zuerst gebaut und funktioniert am Desktop genauso. Helles und dunkles Schema folgen `prefers-color-scheme`. Alles steckt inline in `uebersicht.php`: keine Skripte, keine CDNs, keine Web-Fonts, keine externen Ressourcen.
+Aufbau: Kopfbereich mit Name und Abmelden, Filter nach Projekt und Status, Projektkarten mit farbigen Status-Abzeichen. Jede Aufgabe zeigt Zeiten, Versuche und Ergebnis; Auftrag und Nachrichten stehen in aufklappbaren Bereichen (`<details>`, ohne JavaScript). Die Nachrichten einer Aufgabe bilden einen Chatverlauf: Sprechblasen mit Initiale, Absendername und Uhrzeit, der erste Absender links, Antworten rechts, die neueste Nachricht unten mit dem Hinweis „Neuester Stand“. Fehlt der Absender, steht dort „Unbekannt“. Lange Texte behalten ihre Zeilenumbrüche und brechen sauber um.
 
 ### 4. Endpunkt einrichten
 
@@ -392,7 +392,7 @@ These files are in `.gitignore` and never pushed: `config.php` (from `cp config.
 
 Area “Agenten” (only after login): one text field for the display name per token, a save button, CSRF protection like all forms. A name is stored in the `agent_names` table (key `token_name` = `name` of the token in `config.php`, `display_name` at most 100 characters). An empty field deletes the entry; the token name applies again. The configuration and the token values stay untouched, and no tokens or hashes are shown.
 
-Layout: a header with the name and a logout button, filters for project and status, and project cards with colored status badges. Each task shows times, attempts and the result; the task body and the messages are in collapsible sections (`<details>`, no JavaScript). The layout is mobile first and works the same on desktop. Light and dark mode follow `prefers-color-scheme`. Everything is inline in `uebersicht.php`: no scripts, no CDNs, no web fonts, no external resources.
+Layout: a header with the name and a logout button, filters for project and status, and project cards with colored status badges. Each task shows times, attempts and the result; the task body and the messages are in collapsible sections (`<details>`, no JavaScript). The messages of a task form a chat: bubbles with an initial, sender name and time, the first sender on the left, replies on the right, the newest message at the bottom marked “Neuester Stand”. A missing sender is shown as “Unbekannt”. Long texts keep their line breaks and wrap cleanly.
 
 ### 4. Set up the endpoint
 
