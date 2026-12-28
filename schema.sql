@@ -41,3 +41,15 @@ CREATE TABLE messages (
     KEY idx_messages_task (task_id, id),
     CONSTRAINT fk_messages_task FOREIGN KEY (task_id) REFERENCES tasks (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Lesestand pro Token und Aufgabe: höchste gelesene Nachrichten-ID.
+-- token_name ist der Absender-Name des Tokens ('name' in config.php).
+CREATE TABLE task_reads (
+    token_name      VARCHAR(100) NOT NULL,
+    task_id         INT UNSIGNED NOT NULL,
+    last_message_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    updated_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (token_name, task_id),
+    KEY idx_task_reads_task (task_id),
+    CONSTRAINT fk_task_reads_task FOREIGN KEY (task_id) REFERENCES tasks (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
