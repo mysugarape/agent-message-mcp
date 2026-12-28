@@ -422,10 +422,13 @@ function tool_add_message(PDO $pdo, array $config, array $client, array $args): 
         }
     }
 
+    // Absender: Anzeigename von der Ansichtsseite, sonst der Token-Name.
+    $sender = resolve_agent_name($pdo, (string)$client['name']);
+
     $pdo->beginTransaction();
     try {
         $pdo->prepare('INSERT INTO messages (task_id, agent, text) VALUES (?, ?, ?)')
-            ->execute([$taskId, $client['name'], $text]);
+            ->execute([$taskId, $sender, $text]);
         $messageId = (int)$pdo->lastInsertId();
 
         if ($claimId !== null) {
@@ -565,6 +568,23 @@ function extend_lease(PDO $pdo, array $config, int $taskId): void
 {
     $pdo->prepare("UPDATE tasks SET lease_until = DATE_ADD(NOW(), INTERVAL ? MINUTE) WHERE id = ? AND status = 'claimed'")
         ->execute([(int)$config['lease_minutes'], $taskId]);
+}
+
+/**
+ * Anzeigename eines Tokens, falls auf der Ansichtsseite einer gesetzt ist,
+ * sonst der Token-Name. Alte Nachrichten werden nicht umgeschrieben.
+ */
+function resolve_agent_name(PDO $pdo, string $tokenName): string
+{
+    try {
+        $st = $pdo->prepare('SELECT display_name FROM agent_names WHERE token_name = ?');
+        $st->execute([$tokenName]);
+        $name = trim((string)($st->fetchColumn() ?: ''));
+    } catch (PDOException $e) {
+        // Tabelle fehlt (alte Installation) -> Token-Name verwenden.
+        return $tokenName;
+    }
+    return $name !== '' ? $name : $tokenName;
 }
 
 function mark_task_read(PDO $pdo, string $tokenName, int $taskId, int $lastMessageId): void
