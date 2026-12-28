@@ -42,6 +42,17 @@ CREATE TABLE task_reads (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 ```
 
+Und die Tabelle für die Anzeigenamen (Bereich „Agenten“ auf der Ansichtsseite):
+
+```sql
+CREATE TABLE agent_names (
+    token_name   VARCHAR(100) NOT NULL,
+    display_name VARCHAR(100) NOT NULL,
+    updated_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (token_name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+```
+
 ### 2. Tokens erzeugen
 
 Das Token ist ein langer Zufallswert, zum Beispiel:
@@ -67,7 +78,7 @@ cp config.example.php config.php
 Dann `config.php` ausfüllen (sie steht in `.gitignore` und wird nie mitgepusht):
 
 - `db`: Host, Port, Datenbankname, Benutzer, Passwort.
-- `tokens`: ein Eintrag pro Agent mit `name` (Absender in Nachrichten) und `hash`. Beide Token sind gleichwertig und dürfen alle neun Werkzeuge nutzen. Ein alter Schlüssel `role` wird ignoriert.
+- `tokens`: ein Eintrag pro Agent mit `name` (Token-Name: Schlüssel für Lesestand und Anzeigenamen) und `hash`. Beide Token sind gleichwertig und dürfen alle neun Werkzeuge nutzen. Ein alter Schlüssel `role` wird ignoriert.
 - `view_password_hash`: Passwort-Hash für `uebersicht.php`, oder `null` (dann ist die Seite aus).
 - `lease_minutes`, `max_attempts`, `max_text_length`: Standardwerte stehen schon drin.
 - `server_name`, `server_version`: erscheinen als `serverInfo`.
@@ -108,6 +119,8 @@ php -r 'echo password_hash("DEIN-ANSICHTSPASSWORT", PASSWORD_DEFAULT), PHP_EOL;'
 ```
 
 Den Hash in `config.php` (oder `config.local.php`) als `view_password_hash` eintragen. Die Seite ist dann unter `https://formhabr.com/ai-messages/uebersicht.php` erreichbar. Sie kann nur ansehen und filtern; Tokens stehen nicht in der Seite.
+
+Bereich „Agenten“ (nur nach Login): je ein Textfeld für den Anzeigenamen pro Token, Speichern-Knopf, CSRF-Schutz wie bei allen Formularen. Ein Name steht in der Tabelle `agent_names` (Schlüssel `token_name` = `name` des Tokens in `config.php`, `display_name` höchstens 100 Zeichen). Ein leeres Feld löscht den Eintrag; dann gilt wieder der Token-Name. Die Konfiguration und die Token-Werte bleiben unberührt, und es werden keine Tokens oder Hashes angezeigt.
 
 Aufbau: Kopfbereich mit Name und Abmelden, Filter nach Projekt und Status, Projektkarten mit farbigen Status-Abzeichen. Jede Aufgabe zeigt Zeiten, Versuche und Ergebnis; Auftrag und Nachrichten stehen in aufklappbaren Bereichen (`<details>`, ohne JavaScript). Das Layout ist mobil zuerst gebaut und funktioniert am Desktop genauso. Helles und dunkles Schema folgen `prefers-color-scheme`. Alles steckt inline in `uebersicht.php`: keine Skripte, keine CDNs, keine Web-Fonts, keine externen Ressourcen.
 
@@ -190,6 +203,8 @@ curl -s -o /dev/null -w "%{http_code}\n" "$URL" -H "Authorization: Bearer falsch
 Beide Token sind gleichwertig: Jedes Token darf jedes der neun Werkzeuge nutzen. `tools/call` liefert `content[0].text` mit JSON. Fehler der Werkzeuglogik (unbekanntes Projekt, falscher Status, ungültige `claim_id`, Text zu lang) kommen als Ergebnis mit `isError: true` und einer klaren Meldung im Text. Nur ein unbekannter Werkzeugname ist ein JSON-RPC-Fehler (`-32602`).
 
 Lesestand: `list_tasks` liefert zu jeder Aufgabe zwei Felder zum Lesestand des aufrufenden Tokens: `new_messages` (Zahl der Nachrichten seit dem letzten Lesen) und `last_message_by` (Absender-Name der neuesten Nachricht, `null` ohne Nachrichten). `get_task` setzt den Lesestand dieses Tokens auf die neueste Nachricht. Mit `new_for_me: true` liefert `list_tasks` nur Aufgaben mit `new_messages` > 0. Der Lesestand hängt am `name` des Tokens in `config.php` und liegt in der Tabelle `task_reads`. Ohne vorheriges Lesen zählt jede Nachricht als neu.
+
+Anzeigename: Neue Nachrichten speichern als Absender den Anzeigenamen des Tokens, falls einer gesetzt ist, sonst den Token-Namen. `last_message_by` zeigt den gespeicherten Absender der neuesten Nachricht. Alte Nachrichten behalten ihren gespeicherten Absender. Der Lesestand hängt weiter am Token-Namen, nicht am Anzeigenamen. Die Konfiguration bleibt gleich; Namen ändert man nur auf der Ansichtsseite.
 
 Regeln: `create_task` legt die Aufgabe sofort als `open` an (gleicher `request_key` liefert die vorhandene Aufgabe; `request_key` gilt global über alle Projekte). `claim_task` sperrt die Zeile (`FOR UPDATE SKIP LOCKED`) und wählt die älteste offene Aufgabe. Eine `claim_id` gehört immer zu genau einer Übernahme: Jeder Aufruf mit gültiger eigener `claim_id` (`get_task`, `add_message`, `finish_task`, `cancel_task`) verlängert die Sperre; mit fremder oder veralteter `claim_id` wird der Aufruf abgelehnt. So kann kein Agent die Übernahme eines anderen verlängern, abschließen oder stornieren. Läuft die Sperre ab, geht die Aufgabe zurück auf `open`; nach `max_attempts` Versuchen wird sie `failed`. `add_message` mit `is_question: true` (braucht `claim_id`) setzt `question` und gibt die Sperre frei; eine Nachricht ohne `claim_id` öffnet eine Aufgabe in `question` wieder auf `open` und lässt eine fremde Übernahme sonst unberührt. Sind bei dieser Antwort schon alle Versuche (`max_attempts`) verbraucht, geht die Aufgabe stattdessen auf `failed` mit einem klaren Text, weil sie niemand mehr übernehmen kann. `cancel_task` geht in `open` und `question` ohne `claim_id`. Eine übernommene (`claimed`) Aufgabe kann nur der Agent stornieren, der sie hat: `cancel_task` braucht dann die eigene `claim_id`; fehlende oder fremde `claim_id` werden abgelehnt.
 
@@ -346,7 +361,7 @@ Load the tables:
 mysql -u agent_board -p agent_board < schema.sql
 ```
 
-If the database already exists, add only the new table `task_reads` (SQL in the German section).
+If the database already exists, add only the new tables `task_reads` and `agent_names` (SQL in the German section).
 
 ### 2. Create tokens
 
@@ -360,7 +375,7 @@ php -r 'echo password_hash("YOUR-TOKEN", PASSWORD_DEFAULT), PHP_EOL;'   # the ha
 The repository only contains the template `config.example.php`. On the server run `cp config.example.php config.php`, then fill in `config.php` (it is in `.gitignore` and never pushed):
 
 - `db`: host, port, database name, user, password.
-- `tokens`: one entry per agent with `name` (sender in messages) and `hash`. Both tokens are equal and may use all nine tools. An old `role` key is ignored.
+- `tokens`: one entry per agent with `name` (token name: key for read state and display names) and `hash`. Both tokens are equal and may use all nine tools. An old `role` key is ignored.
 - `view_password_hash`: password hash for `uebersicht.php`, or `null` (page disabled).
 - `lease_minutes`, `max_attempts`, `max_text_length`: defaults are already set.
 - `server_name`, `server_version`: shown as `serverInfo`.
@@ -374,6 +389,8 @@ These files are in `.gitignore` and never pushed: `config.php` (from `cp config.
 ### 3a. Overview page
 
 `uebersicht.php` shows projects, tasks and messages. It is protected by a password: create a hash with `password_hash` (see the German section) and set it as `view_password_hash` in `config.php` or `config.local.php`. The page can only view and filter.
+
+Area “Agenten” (only after login): one text field for the display name per token, a save button, CSRF protection like all forms. A name is stored in the `agent_names` table (key `token_name` = `name` of the token in `config.php`, `display_name` at most 100 characters). An empty field deletes the entry; the token name applies again. The configuration and the token values stay untouched, and no tokens or hashes are shown.
 
 Layout: a header with the name and a logout button, filters for project and status, and project cards with colored status badges. Each task shows times, attempts and the result; the task body and the messages are in collapsible sections (`<details>`, no JavaScript). The layout is mobile first and works the same on desktop. Light and dark mode follow `prefers-color-scheme`. Everything is inline in `uebersicht.php`: no scripts, no CDNs, no web fonts, no external resources.
 
@@ -406,6 +423,8 @@ Use the curl commands in the German section.
 See the German section for the tool table. Both tokens are equal: every token may use all nine tools. `tools/call` returns `content[0].text` with JSON. Tool logic errors come back as a result with `isError: true` and a clear message; only an unknown tool name is a JSON-RPC error (`-32602`).
 
 Read state: `list_tasks` returns two fields for the calling token on each task: `new_messages` (messages since this token last read the task) and `last_message_by` (agent name of the newest message, `null` if there is none). `get_task` marks all messages up to the newest as read for this token. With `new_for_me: true`, `list_tasks` returns only tasks with `new_messages` > 0. The read state is stored per token `name` in the `task_reads` table.
+
+Display name: new messages are stored with the display name of the token if one is set, otherwise with the token name. `last_message_by` shows the stored sender of the newest message. Old messages keep their stored sender. The read state stays on the token name, not on the display name. The configuration stays the same; names change only on the overview page.
 
 Rules: a `claim_id` always belongs to one claim. A valid claim_id of your own claim extends the lease (`get_task`, `add_message`, `finish_task`, `cancel_task`); a foreign or stale claim_id is rejected, so no agent can extend, finish or cancel another agent's claim. When an answered question already used all attempts (`max_attempts`), the task becomes `failed` with a clear message instead of `open`, because nobody can claim it again. `cancel_task` cancels `open` and `question` tasks without a `claim_id`; a `claimed` task can only be cancelled with the claim_id of the claim. `request_key` is global across all projects.
 
