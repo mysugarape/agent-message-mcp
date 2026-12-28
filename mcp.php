@@ -84,7 +84,7 @@ function authenticate(array $config, ?string $token): ?array
 }
 
 // ---------------------------------------------------------------------------
-// Werkzeugliste (Aufrufe folgen in Phase 2)
+// Werkzeugliste
 // ---------------------------------------------------------------------------
 
 function tool_catalogue(): array
