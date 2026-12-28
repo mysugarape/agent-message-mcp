@@ -165,7 +165,6 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         usleep(300000);
     } else {
         http_response_code(400);
-        $loginError = 'Ungültige Anfrage';
         $loginError = 'Ungültige Anfrage.';
     }
 }
