@@ -32,7 +32,6 @@ function e(?string $value): string
 
 function page_head(string $title): void
 {
-    $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off');
     header('Content-Type: text/html; charset=utf-8');
     ?>
 <!DOCTYPE html>
@@ -41,56 +40,232 @@ function page_head(string $title): void
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f2f4f8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e1319" media="(prefers-color-scheme: dark)">
 <title><?= e($title) ?> – Agent-Board</title>
 <style>
-:root { color-scheme: light dark; --bg:#f6f7f9; --card:#fff; --text:#1c1f23; --muted:#5f6b7a; --border:#d9dee5; --accent:#2b5cd9; }
-@media (prefers-color-scheme: dark) { :root { --bg:#14171a; --card:#1d2126; --text:#e8eaed; --muted:#9aa4b1; --border:#313841; --accent:#7aa2ff; } }
-* { box-sizing: border-box; }
-body { margin:0; padding:1rem; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size:16px; line-height:1.5; background:var(--bg); color:var(--text); }
-main { max-width: 960px; margin: 0 auto; }
-header.top { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.5rem 1rem; margin-bottom:1rem; }
-header.top h1 { font-size:1.35rem; margin:0; }
-a { color: var(--accent); }
-.card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:1rem; margin-bottom:1rem; }
-.filters { display:flex; flex-wrap:wrap; gap:.75rem; align-items:flex-end; }
-.filters label { display:flex; flex-direction:column; gap:.25rem; font-size:.85rem; color:var(--muted); }
-select, input[type=password] { font:inherit; padding:.45rem .55rem; border:1px solid var(--border); border-radius:8px; background:var(--card); color:var(--text); min-width:10rem; max-width:100%; }
-button { font:inherit; padding:.5rem .9rem; border:1px solid var(--accent); border-radius:8px; background:var(--accent); color:#fff; cursor:pointer; }
-button.secondary { background:transparent; color:var(--accent); }
-h2 { font-size:1.1rem; margin:1.5rem 0 .35rem; }
-.desc { color:var(--muted); margin:0 0 .75rem; white-space:pre-wrap; }
-.task { border:1px solid var(--border); border-radius:10px; background:var(--card); padding:.85rem 1rem; margin-bottom:.75rem; }
-.task h3 { font-size:1rem; margin:0 0 .4rem; display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; }
-.meta { color:var(--muted); font-size:.85rem; margin:.25rem 0; }
-.badge { display:inline-block; padding:.1rem .55rem; border-radius:999px; font-size:.8rem; font-weight:600; border:1px solid transparent; }
-.st-open { background:#e8f0ff; color:#1d4ed8; }
-.st-claimed { background:#fff4e0; color:#a15c00; }
-.st-question { background:#f3e8ff; color:#6b21a8; }
-.st-done { background:#e6f6ea; color:#166534; }
-.st-failed { background:#fde8e8; color:#b91c1c; }
-.st-cancelled { background:#eef0f3; color:#4b5563; }
-@media (prefers-color-scheme: dark) {
-  .st-open { background:#1e2f5c; color:#b9ccff; } .st-claimed { background:#4a3310; color:#ffd28a; }
-  .st-question { background:#3b1f57; color:#e3c2ff; } .st-done { background:#173a24; color:#a7e8bd; }
-  .st-failed { background:#4c1d1d; color:#ffb4b4; } .st-cancelled { background:#2b3038; color:#c3cbd6; }
+:root {
+  color-scheme: light dark;
+  --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --bg: #f2f4f8;
+  --surface: #ffffff;
+  --surface-2: #f7f9fc;
+  --text: #151b23;
+  --muted: #5b6878;
+  --faint: #8492a3;
+  --border: #e1e6ee;
+  --border-strong: #ccd4df;
+  --accent: #2b57d6;
+  --accent-hover: #2146b5;
+  --accent-soft: #eaf0ff;
+  --on-accent: #ffffff;
+  --shadow: 0 1px 2px rgba(16, 24, 40, .05), 0 10px 28px -20px rgba(16, 24, 40, .28);
+  --radius: 16px;
+  --radius-sm: 10px;
+  --open-bg: #e6eeff;     --open-fg: #1c46bf;
+  --claimed-bg: #fdf0d3;  --claimed-fg: #825200;
+  --question-bg: #f0e6ff; --question-fg: #6126b5;
+  --done-bg: #dff3e6;     --done-fg: #13603a;
+  --failed-bg: #fce4e4;   --failed-fg: #ad2424;
+  --cancelled-bg: #eaeef3; --cancelled-fg: #475261;
 }
-.body, .result { white-space:pre-wrap; overflow-wrap:anywhere; margin:.4rem 0; }
-.result { border-left:3px solid var(--border); padding-left:.75rem; }
-details summary { cursor:pointer; color:var(--muted); font-size:.9rem; }
-.messages { list-style:none; margin:.6rem 0 0; padding:0; border-top:1px solid var(--border); }
-.messages li { padding:.5rem 0; border-bottom:1px solid var(--border); }
-.messages li:last-child { border-bottom:0; }
-.messages .who { font-size:.8rem; color:var(--muted); display:block; }
-.messages .txt { white-space:pre-wrap; overflow-wrap:anywhere; }
-.empty { color:var(--muted); padding:1rem 0; }
-.error { color:#b91c1c; }
-.login { max-width: 26rem; margin: 3rem auto; }
-.login form { display:flex; flex-direction:column; gap:.75rem; }
-.row { display:flex; flex-wrap:wrap; gap:.5rem; align-items:center; }
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0e1319;
+    --surface: #161d26;
+    --surface-2: #1b232e;
+    --text: #e7edf4;
+    --muted: #97a5b6;
+    --faint: #718095;
+    --border: #26303d;
+    --border-strong: #354252;
+    --accent: #7a9dff;
+    --accent-hover: #93b0ff;
+    --accent-soft: #1b2947;
+    --on-accent: #0b1220;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .35), 0 12px 30px -22px rgba(0, 0, 0, .8);
+    --open-bg: #1b2b4f;     --open-fg: #b9cbff;
+    --claimed-bg: #3d2f12;  --claimed-fg: #ffd489;
+    --question-bg: #33204f; --question-fg: #ddc2ff;
+    --done-bg: #143627;     --done-fg: #a2e1ba;
+    --failed-bg: #44201f;   --failed-fg: #ffb5b1;
+    --cancelled-bg: #27313d; --cancelled-fg: #bcc7d5;
+  }
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  font-family: var(--font);
+  font-size: 16px;
+  line-height: 1.55;
+  background: var(--bg);
+  color: var(--text);
+  font-feature-settings: "cv11", "ss01";
+  -webkit-font-smoothing: antialiased;
+}
+.shell { width: 100%; max-width: 980px; margin: 0 auto; padding: 20px 16px 56px; }
+@media (min-width: 720px) { .shell { padding: 36px 28px 72px; } }
+
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+
+/* Kopfbereich */
+.topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 22px; }
+.brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.brand-mark {
+  flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px;
+  background: var(--accent); color: var(--on-accent); font-weight: 700; font-size: 1.05rem; letter-spacing: -.02em;
+}
+.brand-text { min-width: 0; }
+.topbar h1 { margin: 0; font-size: 1.15rem; font-weight: 650; letter-spacing: -.015em; line-height: 1.25; }
+.brand-sub { margin: 1px 0 0; font-size: .8rem; color: var(--muted); }
+
+/* Flächen */
+.panel {
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  box-shadow: var(--shadow); padding: 18px;
+}
+@media (min-width: 720px) { .panel { padding: 22px; } }
+
+/* Buttons */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  font: inherit; font-size: .9rem; font-weight: 600; line-height: 1.2;
+  min-height: 42px; padding: 10px 18px; border-radius: var(--radius-sm);
+  border: 1px solid transparent; cursor: pointer; white-space: nowrap;
+  background: var(--accent); color: var(--on-accent);
+}
+.btn:hover { background: var(--accent-hover); }
+.btn-ghost { background: transparent; color: var(--text); border-color: var(--border-strong); }
+.btn-ghost:hover { background: var(--surface-2); }
+.link-quiet { font-size: .9rem; font-weight: 550; padding: 10px 8px; }
+
+/* Formularfelder */
+.field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.field-label { font-size: .78rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+select, input[type=password] {
+  font: inherit; font-size: .95rem; width: 100%; min-height: 42px; padding: 9px 12px;
+  color: var(--text); background: var(--surface-2); border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+}
+select { padding-right: 34px; }
+input[type=password] { background: var(--surface); }
+input[type=password]::placeholder { color: var(--faint); }
+
+/* Filter */
+.filters-panel { margin-bottom: 26px; }
+.filters { display: grid; grid-template-columns: 1fr; gap: 14px; align-items: end; }
+@media (min-width: 640px) { .filters { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; } }
+.filter-actions { display: flex; align-items: center; gap: 10px; }
+@media (max-width: 639px) { .filter-actions .btn { flex: 1; } }
+.summary {
+  margin: 16px 0 0; padding-top: 14px; border-top: 1px solid var(--border);
+  font-size: .85rem; color: var(--muted);
+}
+
+/* Projekte */
+.project { margin-bottom: 30px; }
+.project-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
+.project h2 { margin: 0; font-size: 1.2rem; font-weight: 650; letter-spacing: -.015em; overflow-wrap: anywhere; }
+.project-count { flex: none; font-size: .8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.desc { margin: 0 0 14px; color: var(--muted); font-size: .92rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Aufgaben */
+.task {
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  box-shadow: var(--shadow); padding: 16px; margin-bottom: 12px;
+}
+@media (min-width: 720px) { .task { padding: 18px 20px; } }
+.task-head { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 10px; }
+.task-id {
+  flex: none; font-family: var(--mono); font-size: .78rem; font-weight: 600; color: var(--muted);
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: 7px; padding: 2px 7px; margin-top: 1px;
+  font-variant-numeric: tabular-nums;
+}
+.task h3 { margin: 0; flex: 1 1 12rem; min-width: 0; font-size: 1rem; font-weight: 620; line-height: 1.4; overflow-wrap: anywhere; }
+.task-head .badge { margin-left: auto; }
+.meta {
+  display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 10px 0 0;
+  font-size: .8rem; color: var(--muted); font-variant-numeric: tabular-nums;
+}
+.meta span { white-space: nowrap; }
+@media (max-width: 420px) { .meta span { white-space: normal; } }
+
+/* Status-Abzeichen */
+.badge {
+  display: inline-flex; align-items: center; gap: 6px; flex: none;
+  padding: 3px 10px 3px 8px; border-radius: 999px; font-size: .76rem; font-weight: 650; line-height: 1.5;
+  background: var(--st-bg, var(--surface-2)); color: var(--st-fg, var(--muted)); white-space: nowrap;
+}
+.badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .9; }
+.badge.st-open { --st-bg: var(--open-bg); --st-fg: var(--open-fg); }
+.badge.st-claimed { --st-bg: var(--claimed-bg); --st-fg: var(--claimed-fg); }
+.badge.st-question { --st-bg: var(--question-bg); --st-fg: var(--question-fg); }
+.badge.st-done { --st-bg: var(--done-bg); --st-fg: var(--done-fg); }
+.badge.st-failed { --st-bg: var(--failed-bg); --st-fg: var(--failed-fg); }
+.badge.st-cancelled { --st-bg: var(--cancelled-bg); --st-fg: var(--cancelled-fg); }
+
+/* Ergebnis */
+.result {
+  margin-top: 12px; padding: 10px 12px; border-radius: var(--radius-sm);
+  background: var(--surface-2); border: 1px solid var(--border); border-left: 3px solid var(--border-strong);
+}
+.result-label { display: block; font-size: .74rem; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
+.prose { white-space: pre-wrap; overflow-wrap: anywhere; }
+.result .prose { font-size: .92rem; margin: 0; }
+
+/* Aufklappbares */
+details.fold { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 10px; }
+details.fold > summary {
+  display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none;
+  font-size: .82rem; font-weight: 600; color: var(--muted); padding: 2px 0; user-select: none;
+}
+details.fold > summary::-webkit-details-marker { display: none; }
+details.fold > summary::before {
+  content: ""; flex: none; width: 6px; height: 6px; margin: 0 3px 0 1px;
+  border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg);
+}
+details.fold[open] > summary::before { transform: rotate(45deg); }
+details.fold > summary:hover { color: var(--text); }
+details.fold > summary .count { font-weight: 500; color: var(--faint); }
+.fold-body { margin-top: 10px; font-size: .93rem; }
+
+/* Nachrichten */
+.messages { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.messages li { padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); }
+.msg-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin-bottom: 3px; }
+.msg-agent { font-size: .8rem; font-weight: 650; color: var(--text); }
+.msg-time { font-size: .76rem; color: var(--faint); font-variant-numeric: tabular-nums; }
+.messages .prose { font-size: .9rem; margin: 0; }
+
+/* Leere Zustände, Fehler, Hinweise */
+.empty {
+  margin: 0; padding: 26px 18px; text-align: center; color: var(--muted); font-size: .93rem;
+  background: var(--surface); border: 1px dashed var(--border-strong); border-radius: var(--radius);
+}
+.project .empty { background: transparent; }
+.error-box {
+  margin: 0 0 16px; padding: 12px 14px; border-radius: var(--radius-sm); font-size: .9rem;
+  background: var(--failed-bg); color: var(--failed-fg); border: 1px solid transparent;
+}
+.error-text { margin: 0 0 12px; font-size: .88rem; font-weight: 550; color: var(--failed-fg); }
+
+/* Anmeldung */
+.auth { max-width: 400px; margin: clamp(28px, 9vh, 88px) auto 0; }
+.auth-brand { display: flex; align-items: center; gap: 12px; justify-content: center; margin-bottom: 20px; }
+.auth-brand h1 { margin: 0; font-size: 1.3rem; font-weight: 650; letter-spacing: -.015em; }
+.auth .panel { padding: 22px; }
+@media (min-width: 480px) { .auth .panel { padding: 26px; } }
+.auth-title { margin: 0 0 4px; font-size: 1.05rem; font-weight: 650; }
+.auth-hint { margin: 0 0 18px; font-size: .88rem; color: var(--muted); }
+.login-form { display: flex; flex-direction: column; gap: 14px; }
+.login-form .btn { width: 100%; margin-top: 2px; }
 </style>
 </head>
 <body>
-<main>
 <?php
 }
 
@@ -99,9 +274,17 @@ if (!$enabled) {
     http_response_code(503);
     page_head('Nicht eingerichtet');
     ?>
-<header class="top"><h1>Agent-Board</h1></header>
-<div class="card"><p>Die Ansichtsseite ist nicht eingerichtet. In <code>config.php</code> fehlt <code>view_password_hash</code>.</p></div>
-</main></body></html>
+<main class="shell">
+<div class="auth">
+<div class="auth-brand"><span class="brand-mark" aria-hidden="true">A</span><h1>Agent-Board</h1></div>
+<div class="panel">
+<h2 class="auth-title">Nicht eingerichtet</h2>
+<p class="auth-hint">Die Ansichtsseite ist nicht eingerichtet. In <code>config.php</code> fehlt <code>view_password_hash</code>.</p>
+</div>
+</div>
+</main>
+</body>
+</html>
 <?php
     exit;
 }
@@ -172,19 +355,27 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
 if (!$loggedIn) {
     page_head('Anmeldung');
     ?>
-<header class="top"><h1>Agent-Board</h1></header>
-<div class="card login">
-<h2>Anmeldung</h2>
-<?php if ($loginError !== ''): ?><p class="error"><?= e($loginError) ?></p><?php endif; ?>
-<form method="post" action="uebersicht.php">
+<main class="shell">
+<div class="auth">
+<div class="auth-brand"><span class="brand-mark" aria-hidden="true">A</span><h1>Agent-Board</h1></div>
+<div class="panel">
+<h2 class="auth-title">Anmeldung</h2>
+<p class="auth-hint">Bitte melde dich an, um Projekte und Aufgaben zu sehen.</p>
+<?php if ($loginError !== ''): ?><p class="error-text" role="alert"><?= e($loginError) ?></p><?php endif; ?>
+<form class="login-form" method="post" action="uebersicht.php">
 <input type="hidden" name="action" value="login">
 <input type="hidden" name="csrf" value="<?= e($_SESSION['csrf']) ?>">
-<label for="password">Passwort</label>
+<div class="field">
+<label class="field-label" for="password">Passwort</label>
 <input id="password" type="password" name="password" autocomplete="current-password" required autofocus>
-<div class="row"><button type="submit">Anmelden</button></div>
+</div>
+<button class="btn" type="submit">Anmelden</button>
 </form>
 </div>
-</main></body></html>
+</div>
+</main>
+</body>
+</html>
 <?php
     exit;
 }
@@ -276,64 +467,83 @@ function fmt(string $value): string
     return $value === '' ? '–' : $value;
 }
 
+$shownTaskCount = 0;
+foreach ($shownProjects as $p) {
+    $shownTaskCount += count($tasksByProject[(int)$p['id']] ?? []);
+}
+
 page_head('Übersicht');
 ?>
-<header class="top">
+<main class="shell">
+<header class="topbar">
+<div class="brand">
+<span class="brand-mark" aria-hidden="true">A</span>
+<div class="brand-text">
 <h1>Agent-Board</h1>
+<p class="brand-sub">Übersicht</p>
+</div>
+</div>
 <form method="post" action="uebersicht.php">
 <input type="hidden" name="action" value="logout">
 <input type="hidden" name="csrf" value="<?= e($_SESSION['csrf']) ?>">
-<button type="submit" class="secondary">Abmelden</button>
+<button class="btn btn-ghost" type="submit">Abmelden</button>
 </form>
 </header>
 
 <?php if ($dbError !== ''): ?>
-<div class="card"><p class="error"><?= e($dbError) ?></p></div>
+<div class="panel" style="margin-bottom:20px"><p class="error-box" style="margin:0" role="alert"><?= e($dbError) ?></p></div>
 <?php else: ?>
 
-<div class="card">
+<section class="panel filters-panel" aria-label="Filter">
 <form class="filters" method="get" action="uebersicht.php">
-<label>Projekt
-<select name="project">
+<div class="field">
+<label class="field-label" for="filter-project">Projekt</label>
+<select id="filter-project" name="project">
 <option value="">Alle Projekte</option>
 <?php foreach ($projects as $project): ?>
 <option value="<?= (int)$project['id'] ?>"<?= $filterProject === (int)$project['id'] ? ' selected' : '' ?>><?= e($project['name']) ?></option>
 <?php endforeach; ?>
 </select>
-</label>
-<label>Status
-<select name="status">
+</div>
+<div class="field">
+<label class="field-label" for="filter-status">Status</label>
+<select id="filter-status" name="status">
 <option value="">Alle Status</option>
 <?php foreach (VIEW_STATUSES as $key => $label): ?>
 <option value="<?= e($key) ?>"<?= $filterStatus === $key ? ' selected' : '' ?>><?= e($label) ?></option>
 <?php endforeach; ?>
 </select>
-</label>
-<div class="row">
-<button type="submit">Filtern</button>
-<?php if ($filterActive): ?><a href="uebersicht.php">Zurücksetzen</a><?php endif; ?>
+</div>
+<div class="filter-actions">
+<button class="btn" type="submit">Filtern</button>
+<?php if ($filterActive): ?><a class="link-quiet" href="uebersicht.php">Zurücksetzen</a><?php endif; ?>
 </div>
 </form>
-<?php $shownTaskCount = 0; foreach ($shownProjects as $p) { $shownTaskCount += count($tasksByProject[(int)$p['id']] ?? []); } ?>
-<p class="meta"><?= count($shownProjects) ?> Projekte, <?= $shownTaskCount ?> Aufgaben</p>
-</div>
+<p class="summary"><?= count($shownProjects) ?> Projekte, <?= $shownTaskCount ?> Aufgaben</p>
+</section>
 
 <?php if ($projects === []): ?>
-<div class="card"><p class="empty">Noch keine Projekte vorhanden.</p></div>
+<p class="empty">Noch keine Projekte vorhanden.</p>
 <?php elseif ($shownProjects === []): ?>
-<div class="card"><p class="empty">Keine Aufgaben für diesen Filter.</p></div>
+<p class="empty">Keine Aufgaben für diesen Filter.</p>
 <?php endif; ?>
 
 <?php foreach ($shownProjects as $project): ?>
-<?php $pid = (int)$project['id']; ?>
-<h2><?= e($project['name']) ?></h2>
+<?php
+    $pid = (int)$project['id'];
+    $projectTasks = $tasksByProject[$pid] ?? [];
+?>
+<section class="project" aria-labelledby="project-<?= $pid ?>">
+<div class="project-head">
+<h2 id="project-<?= $pid ?>"><?= e($project['name']) ?></h2>
+<span class="project-count"><?= count($projectTasks) ?> <?= count($projectTasks) === 1 ? 'Aufgabe' : 'Aufgaben' ?></span>
+</div>
 <?php if (($project['description'] ?? null) !== null && $project['description'] !== ''): ?>
 <p class="desc"><?= e($project['description']) ?></p>
 <?php endif; ?>
 
-<?php $projectTasks = $tasksByProject[$pid] ?? []; ?>
 <?php if ($projectTasks === []): ?>
-<div class="card"><p class="empty">Keine Aufgaben in diesem Projekt.</p></div>
+<p class="empty">Keine Aufgaben in diesem Projekt.</p>
 <?php endif; ?>
 
 <?php foreach ($projectTasks as $task): ?>
@@ -344,30 +554,46 @@ page_head('Übersicht');
     $statusClass = isset(VIEW_STATUSES[$status]) ? 'st-' . $status : 'st-cancelled';
     $msgs = $messagesByTask[$tid] ?? [];
 ?>
-<article class="task">
-<h3><span>#<?= $tid ?> <?= e($task['title']) ?></span><span class="badge <?= e($statusClass) ?>"><?= e($statusLabel) ?></span></h3>
-<p class="meta">Angelegt: <?= e(fmt((string)$task['created_at'])) ?> · Geändert: <?= e(fmt((string)$task['updated_at'])) ?> · Versuche: <?= (int)$task['attempts'] ?></p>
-<?php if ($task['lease_until'] !== null): ?>
-<p class="meta">Sperre bis: <?= e((string)$task['lease_until']) ?></p>
+<article class="task" aria-labelledby="task-<?= $tid ?>">
+<div class="task-head">
+<span class="task-id">#<?= $tid ?></span>
+<h3 id="task-<?= $tid ?>"><?= e($task['title']) ?></h3>
+<span class="badge <?= e($statusClass) ?>"><?= e($statusLabel) ?></span>
+</div>
+<p class="meta">
+<span>Angelegt: <?= e(fmt((string)$task['created_at'])) ?></span>
+<span>Geändert: <?= e(fmt((string)$task['updated_at'])) ?></span>
+<span>Versuche: <?= (int)$task['attempts'] ?></span>
+<?php if ($task['lease_until'] !== null): ?><span>Sperre bis: <?= e((string)$task['lease_until']) ?></span><?php endif; ?>
+</p>
+<?php if ($task['result'] !== null && $task['result'] !== ''): ?>
+<div class="result">
+<span class="result-label">Ergebnis:</span>
+<p class="prose"><?= e((string)$task['result']) ?></p>
+</div>
 <?php endif; ?>
 <?php if ($task['body'] !== ''): ?>
-<details>
+<details class="fold">
 <summary>Auftrag</summary>
-<div class="body"><?= e((string)$task['body']) ?></div>
+<div class="fold-body prose"><?= e((string)$task['body']) ?></div>
 </details>
 <?php endif; ?>
-<?php if ($task['result'] !== null && $task['result'] !== ''): ?>
-<div class="result"><span class="meta">Ergebnis:</span> <?= e((string)$task['result']) ?></div>
-<?php endif; ?>
 <?php if ($msgs !== []): ?>
+<details class="fold">
+<summary>Nachrichten <span class="count">(<?= count($msgs) ?>)</span></summary>
 <ul class="messages">
 <?php foreach ($msgs as $msg): ?>
-<li><span class="who"><?= e((string)$msg['agent']) ?> · <?= e((string)$msg['created_at']) ?></span><span class="txt"><?= e((string)$msg['text']) ?></span></li>
+<li>
+<div class="msg-head"><span class="msg-agent"><?= e((string)$msg['agent']) ?></span><span class="msg-time"><?= e((string)$msg['created_at']) ?></span></div>
+<p class="prose"><?= e((string)$msg['text']) ?></p>
+</li>
 <?php endforeach; ?>
 </ul>
+</details>
 <?php endif; ?>
 </article>
 <?php endforeach; ?>
+</section>
 <?php endforeach; ?>
 
 <?php endif; ?>
