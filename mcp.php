@@ -1,0 +1,373 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * Agent-Board: MCP-Endpunkt.
+ *
+ * Nur POST. JSON-RPC 2.0. Beantwortet:
+ *   Fassung 2026-07-28: server/discover, tools/list, tools/call
+ *   Fassung 2025-06-18: initialize, notifications/initialized, ping, tools/list, tools/call
+ * Die Werkzeuge liegen in tools.php.
+ */
+
+const BOARD_MODERN_VERSION = '2026-07-28';
+const BOARD_LEGACY_VERSION = '2025-06-18';
+const BOARD_SUPPORTED_VERSIONS = [BOARD_MODERN_VERSION, BOARD_LEGACY_VERSION];
+
+$config = require __DIR__ . '/config.php';
+require_once __DIR__ . '/tools.php';
+
+header('Cache-Control: no-store');
+header('X-Content-Type-Options: nosniff');
+
+// ---------------------------------------------------------------------------
+// Antworten
+// ---------------------------------------------------------------------------
+
+function send_json(int $status, array $body): never
+{
+    http_response_code($status);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode($body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+function send_empty(int $status): never
+{
+    http_response_code($status);
+    exit;
+}
+
+function send_error(int $status, mixed $id, int $code, string $message, ?array $data = null): never
+{
+    $error = ['code' => $code, 'message' => $message];
+    if ($data !== null) {
+        $error['data'] = $data;
+    }
+    send_json($status, ['jsonrpc' => '2.0', 'id' => $id, 'error' => $error]);
+}
+
+// ---------------------------------------------------------------------------
+// Token
+// ---------------------------------------------------------------------------
+
+function bearer_token(): ?string
+{
+    $header = $_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? '';
+    if ($header === '' && function_exists('getallheaders')) {
+        foreach (getallheaders() as $key => $value) {
+            if (strcasecmp((string)$key, 'Authorization') === 0) {
+                $header = (string)$value;
+                break;
+            }
+        }
+    }
+    if (preg_match('/^\s*Bearer\s+(\S+)\s*$/i', (string)$header, $match) === 1) {
+        return $match[1];
+    }
+    return null;
+}
+
+/** @return array{name: string, role: string}|null */
+function authenticate(array $config, ?string $token): ?array
+{
+    if ($token === null || $token === '') {
+        return null;
+    }
+    foreach ($config['tokens'] as $entry) {
+        $hash = $entry['hash'] ?? '';
+        if (is_string($hash) && $hash !== '' && password_verify($token, $hash)) {
+            return ['name' => (string)($entry['name'] ?? $entry['role']), 'role' => (string)$entry['role']];
+        }
+    }
+    return null;
+}
+
+// ---------------------------------------------------------------------------
+// Werkzeugliste (Aufrufe folgen in Phase 2)
+// ---------------------------------------------------------------------------
+
+function tool_catalogue(): array
+{
+    $none = ['type' => 'object', 'additionalProperties' => false];
+
+    return [
+        [
+            'name' => 'create_project',
+            'description' => 'Create a project (category for tasks). Role: web.',
+            'inputSchema' => [
+                'type' => 'object',
+                'properties' => [
+                    'name' => ['type' => 'string', 'description' => 'Project name, unique.'],
+                    'description' => ['type' => 'string', 'description' => 'Optional description.'],
+                ],
+                'required' => ['name'],
+            ],
+        ],
+        [
+            'name' => 'list_projects',
+            'description' => 'List all projects. Allowed for both roles.',
+            'inputSchema' => $none,
+        ],
+        [
+            'name' => 'create_task',
+            'description' => 'Create a task in a project. The task is open immediately. Role: web.',
+            'inputSchema' => [
+                'type' => 'object',
+                'properties' => [
+                    'project' => ['type' => 'string', 'description' => 'Project name or project id.'],
+                    'title' => ['type' => 'string', 'description' => 'Short task title.'],
+                    'body' => ['type' => 'string', 'description' => 'Task description.'],
+                    'request_key' => ['type' => 'string', 'description' => 'Your unique key for this task. Repeating it returns the existing task instead of creating a second one.'],
+                ],
+                'required' => ['project', 'title', 'body', 'request_key'],
+            ],
+        ],
+        [
+            'name' => 'list_tasks',
+            'description' => 'List tasks, newest first. Both roles. Optional filters.',
+            'inputSchema' => [
+                'type' => 'object',
+                'properties' => [
+                    'status' => [
+                        'type' => 'string',
+                        'enum' => ['open', 'claimed', 'question', 'done', 'failed', 'cancelled'],
+                        'description' => 'Only tasks with this status.',
+                    ],
+                    'project' => ['type' => 'string', 'description' => 'Only tasks of this project (name or id).'],
+                ],
+            ],
+        ],
+        [
+            'name' => 'get_task',
+            'description' => 'Get one task with all its messages. Local role: pass claim_id to extend the lease.',
+            'inputSchema' => [
+                'type' => 'object',
+                'properties' => [
+                    'task_id' => ['type' => 'integer', 'description' => 'Task id.'],
+                    'claim_id' => ['type' => 'string', 'description' => 'Only local role: claim id, extends the lease.'],
+                ],
+                'required' => ['task_id'],
+            ],
+        ],
+        [
+            'name' => 'claim_task',
+            'description' => 'Claim the next open task. Role: lokal. Returns the task with a claim id and lease.',
+            'inputSchema' => [
+                'type' => 'object',
+                'properties' => [
+                    'project' => ['type' => 'string', 'description' => 'Optional: only claim a task from this project (name or id).'],
+                ],
+            ],
+        ],
+        [
+            'name' => 'add_message',
+            'description' => 'Add a message to a task. Both roles. Local role needs a valid claim_id.',
+            'inputSchema' => [
+                'type' => 'object',
+                'properties' => [
+                    'task_id' => ['type' => 'integer', 'description' => 'Task id.'],
+                    'text' => ['type' => 'string', 'description' => 'Message text.'],
+                    'is_question' => ['type' => 'boolean', 'description' => 'Local role: true = question, the task waits as \"question\" until answered.'],
+                    'claim_id' => ['type' => 'string', 'description' => 'Local role only: claim id.'],
+                ],
+                'required' => ['task_id', 'text'],
+            ],
+        ],
+        [
+            'name' => 'finish_task',
+            'description' => 'Finish a claimed task with ok=true (done) or ok=false (failed). Role: lokal.',
+            'inputSchema' => [
+                'type' => 'object',
+                'properties' => [
+                    'task_id' => ['type' => 'integer', 'description' => 'Task id.'],
+                    'claim_id' => ['type' => 'string', 'description' => 'Claim id from claim_task.'],
+                    'ok' => ['type' => 'boolean', 'description' => 'true = done, false = failed.'],
+                    'result' => ['type' => 'string', 'description' => 'Result or error text.'],
+                ],
+                'required' => ['task_id', 'claim_id', 'ok', 'result'],
+            ],
+        ],
+        [
+            'name' => 'cancel_task',
+            'description' => 'Cancel a task in open, claimed or question. Role: web.',
+            'inputSchema' => [
+                'type' => 'object',
+                'properties' => [
+                    'task_id' => ['type' => 'integer', 'description' => 'Task id.'],
+                ],
+                'required' => ['task_id'],
+            ],
+        ],
+    ];
+}
+
+// ---------------------------------------------------------------------------
+// Ablauf
+// ---------------------------------------------------------------------------
+
+if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+    header('Allow: POST');
+    send_error(405, null, -32600, 'Method not allowed. Use POST.');
+}
+
+$client = authenticate($config, bearer_token());
+if ($client === null) {
+    header('WWW-Authenticate: Bearer realm=\"agent-board\"');
+    send_error(401, null, -1000, 'Unauthorized');
+}
+
+$raw = file_get_contents('php://input');
+$request = json_decode((string)$raw, true);
+if ($request === null && json_last_error() !== JSON_ERROR_NONE) {
+    send_error(400, null, -32700, 'Parse error');
+}
+if (!is_array($request) || ($request['jsonrpc'] ?? null) !== '2.0' || !isset($request['method']) || !is_string($request['method'])) {
+    send_error(400, null, -32600, 'Invalid Request');
+}
+
+$rpcMethod = $request['method'];
+$id = $request['id'] ?? null;
+
+// Benachrichtigungen (ohne id) bekommen 202 ohne Body.
+if (!array_key_exists('id', $request)) {
+    send_empty(202);
+}
+
+$params = $request['params'] ?? [];
+if (!is_array($params)) {
+    send_error(400, $id, -32602, 'Invalid params');
+}
+
+$serverInfo = ['name' => (string)$config['server_name'], 'version' => (string)$config['server_version']];
+
+$headerVersion = trim((string)($_SERVER['HTTP_MCP_PROTOCOL_VERSION'] ?? ''));
+
+// Unbekannte Fassung im Header -> 400.
+if ($headerVersion !== '' && !in_array($headerVersion, BOARD_SUPPORTED_VERSIONS, true)) {
+    send_error(400, $id, -32022, 'Unsupported protocol version', [
+        'supported' => BOARD_SUPPORTED_VERSIONS,
+        'requested' => $headerVersion,
+    ]);
+}
+
+// Ohne Header gilt die alte Fassung (initialize-Handshake).
+$modern = ($headerVersion === BOARD_MODERN_VERSION);
+
+if ($modern) {
+    // 2026-07-28: Header und Body müssen übereinstimmen.
+    $headerMethod = trim((string)($_SERVER['HTTP_MCP_METHOD'] ?? ''));
+    if ($headerMethod === '') {
+        send_error(400, $id, -32020, 'Header mismatch: Mcp-Method header is missing');
+    }
+    if ($headerMethod !== $rpcMethod) {
+        send_error(400, $id, -32020, "Header mismatch: Mcp-Method header value '{$headerMethod}' does not match body value '{$rpcMethod}'");
+    }
+
+    $meta = $params['_meta'] ?? null;
+    if (!is_array($meta)) {
+        send_error(400, $id, -32602, 'Invalid params: _meta is missing');
+    }
+    $bodyVersion = $meta['io.modelcontextprotocol/protocolVersion'] ?? null;
+    if ($bodyVersion !== $headerVersion) {
+        send_error(400, $id, -32020, 'Header mismatch: MCP-Protocol-Version header does not match _meta.io.modelcontextprotocol/protocolVersion');
+    }
+    if (!array_key_exists('io.modelcontextprotocol/clientCapabilities', $meta)) {
+        send_error(400, $id, -32602, 'Invalid params: _meta.io.modelcontextprotocol/clientCapabilities is missing');
+    }
+
+    if ($rpcMethod === 'tools/call') {
+        $bodyName = $params['name'] ?? null;
+        $headerName = trim((string)($_SERVER['HTTP_MCP_NAME'] ?? ''));
+        if (str_starts_with($headerName, '=?base64?') && str_ends_with($headerName, '?=')) {
+            $decoded = base64_decode(substr($headerName, 9, -2), true);
+            $headerName = $decoded === false ? '' : $decoded;
+        }
+        if ($headerName === '') {
+            send_error(400, $id, -32020, 'Header mismatch: Mcp-Name header is missing');
+        }
+        if (!is_string($bodyName) || $headerName !== $bodyName) {
+            send_error(400, $id, -32020, "Header mismatch: Mcp-Name header value '{$headerName}' does not match body value");
+        }
+    }
+
+    switch ($rpcMethod) {
+        case 'server/discover':
+            send_json(200, [
+                'jsonrpc' => '2.0',
+                'id' => $id,
+                'result' => [
+                    'resultType' => 'complete',
+                    'supportedVersions' => [BOARD_MODERN_VERSION],
+                    'capabilities' => ['tools' => new stdClass()],
+                    '_meta' => ['io.modelcontextprotocol/serverInfo' => $serverInfo],
+                ],
+            ]);
+
+        case 'tools/list':
+            send_json(200, [
+                'jsonrpc' => '2.0',
+                'id' => $id,
+                'result' => [
+                    'resultType' => 'complete',
+                    'tools' => tool_catalogue(),
+                ],
+            ]);
+
+        case 'tools/call':
+            try {
+                send_json(200, mcp_handle_tools_call($config, $client, $params, $id, true));
+            } catch (JsonRpcError $e) {
+                send_error(200, $id, $e->rpcCode, $e->getMessage());
+            } catch (PDOException $e) {
+                error_log('agent-board: database error: ' . $e->getMessage());
+                send_error(500, $id, -32603, 'Internal error');
+            }
+
+        default:
+            send_error(404, $id, -32601, "Method not found: {$rpcMethod}");
+    }
+}
+
+// Alte Fassung: 2025-06-18 mit initialize-Handshake.
+switch ($rpcMethod) {
+    case 'initialize':
+        send_json(200, [
+            'jsonrpc' => '2.0',
+            'id' => $id,
+            'result' => [
+                'protocolVersion' => BOARD_LEGACY_VERSION,
+                'capabilities' => ['tools' => new stdClass()],
+                'serverInfo' => $serverInfo,
+            ],
+        ]);
+
+    case 'ping':
+        send_json(200, [
+            'jsonrpc' => '2.0',
+            'id' => $id,
+            'result' => new stdClass(),
+        ]);
+
+    case 'tools/list':
+        send_json(200, [
+            'jsonrpc' => '2.0',
+            'id' => $id,
+            'result' => [
+                'tools' => tool_catalogue(),
+            ],
+        ]);
+
+    case 'tools/call':
+        try {
+            send_json(200, mcp_handle_tools_call($config, $client, $params, $id, false));
+        } catch (JsonRpcError $e) {
+            send_error(200, $id, $e->rpcCode, $e->getMessage());
+        } catch (PDOException $e) {
+            error_log('agent-board: database error: ' . $e->getMessage());
+            send_error(500, $id, -32603, 'Internal error');
+        }
+
+    default:
+        send_error(200, $id, -32601, "Method not found: {$rpcMethod}");
+}
