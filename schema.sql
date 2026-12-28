@@ -53,3 +53,13 @@ CREATE TABLE task_reads (
     KEY idx_task_reads_task (task_id),
     CONSTRAINT fk_task_reads_task FOREIGN KEY (task_id) REFERENCES tasks (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Anzeigenamen pro Token, auf der Ansichtsseite änderbar.
+-- token_name ist der 'name' des Tokens in config.php. Fehlt ein Eintrag oder
+-- ist er leer, gilt der Token-Name.
+CREATE TABLE agent_names (
+    token_name   VARCHAR(100) NOT NULL,
+    display_name VARCHAR(100) NOT NULL,
+    updated_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (token_name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
