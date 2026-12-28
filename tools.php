@@ -27,19 +27,23 @@ final class ToolError extends RuntimeException
 // Spezifikation der Werkzeuge
 // ---------------------------------------------------------------------------
 
-/** @return array<string, string> Werkzeugname => erlaubte Rolle ('web', 'lokal' oder 'both') */
-function mcp_tool_roles(): array
+/**
+ * Alle Werkzeuge. Jedes Token darf jedes Werkzeug nutzen; es gibt keine Rollen.
+ *
+ * @return list<string>
+ */
+function mcp_tool_names(): array
 {
     return [
-        'create_project' => 'web',
-        'list_projects'  => 'both',
-        'create_task'    => 'web',
-        'list_tasks'     => 'both',
-        'get_task'       => 'both',
-        'claim_task'     => 'lokal',
-        'add_message'    => 'both',
-        'finish_task'    => 'lokal',
-        'cancel_task'    => 'web',
+        'create_project',
+        'list_projects',
+        'create_task',
+        'list_tasks',
+        'get_task',
+        'claim_task',
+        'add_message',
+        'finish_task',
+        'cancel_task',
     ];
 }
 
@@ -57,14 +61,6 @@ function mcp_task_statuses(): array
  */
 function mcp_call_tool(array $config, array $client, string $name, array $args): array
 {
-    $roles = mcp_tool_roles();
-    $allowed = $roles[$name];
-    $role = $client['role'];
-
-    if ($allowed !== 'both' && $allowed !== $role) {
-        return ['isError' => true, 'text' => "Tool {$name} requires role '{$allowed}'. This token has role '{$role}'."];
-    }
-
     try {
         $pdo = db($config);
         $data = match ($name) {
@@ -97,7 +93,7 @@ function mcp_handle_tools_call(array $config, array $client, array $params, mixe
     if (!is_string($name) || $name === '') {
         throw new JsonRpcError(-32602, 'Invalid params: name is missing');
     }
-    if (!array_key_exists($name, mcp_tool_roles())) {
+    if (!in_array($name, mcp_tool_names(), true)) {
         throw new JsonRpcError(-32602, "Unknown tool: {$name}");
     }
 
@@ -241,11 +237,6 @@ function tool_get_task(PDO $pdo, array $config, array $client, array $args): arr
 {
     $taskId = arg_int($args, 'task_id', true);
     $claimId = arg_str($args, 'claim_id', false, 64);
-    $role = $client['role'];
-
-    if ($claimId !== null && $role !== 'lokal') {
-        throw new ToolError('claim_id is only allowed for role lokal');
-    }
 
     expire_leases($pdo, $config);
 
@@ -272,7 +263,7 @@ function tool_get_task(PDO $pdo, array $config, array $client, array $args): arr
     ], $st->fetchAll());
 
     return [
-        'task' => out_task($task, $task['project_name'], $role === 'lokal'),
+        'task' => out_task($task, $task['project_name'], true),
         'messages' => $messages,
     ];
 }
@@ -336,14 +327,9 @@ function tool_add_message(PDO $pdo, array $config, array $client, array $args): 
     $text = arg_text($args, 'text', true, (int)$config['max_text_length']);
     $isQuestion = arg_bool($args, 'is_question', false) ?? false;
     $claimId = arg_str($args, 'claim_id', false, 64);
-    $role = $client['role'];
 
-    if ($role === 'lokal') {
-        if ($claimId === null) {
-            throw new ToolError('Missing parameter: claim_id');
-        }
-    } elseif ($isQuestion) {
-        throw new ToolError('is_question is only allowed for role lokal');
+    if ($isQuestion && $claimId === null) {
+        throw new ToolError('Missing parameter: claim_id (required for is_question)');
     }
 
     expire_leases($pdo, $config);
@@ -356,7 +342,10 @@ function tool_add_message(PDO $pdo, array $config, array $client, array $args): 
         throw new ToolError("Task {$taskId} is already finished ({$task['status']}). Create a new task instead.");
     }
 
-    if ($role === 'lokal') {
+    // Mit claim_id gilt die Nachricht der eigenen Übernahme. Ohne claim_id
+    // bleibt eine fremde Übernahme unberührt (keine Sperre, kein Statuswechsel
+    // außer der Antwort auf eine Rückfrage).
+    if ($claimId !== null) {
         if ($task['status'] !== 'claimed') {
             throw new ToolError("Task is not claimed (status: {$task['status']})");
         }
@@ -371,17 +360,17 @@ function tool_add_message(PDO $pdo, array $config, array $client, array $args): 
             ->execute([$taskId, $client['name'], $text]);
         $messageId = (int)$pdo->lastInsertId();
 
-        if ($role === 'lokal') {
+        if ($claimId !== null) {
             if ($isQuestion) {
                 // Rückfrage: Sperre endet, die Aufgabe wartet als "question".
                 $pdo->prepare("UPDATE tasks SET status = 'question', claim_id = NULL, lease_until = NULL WHERE id = ?")
                     ->execute([$taskId]);
             } else {
-                // Jede Nachricht des lokalen Agenten verlängert die Sperre.
+                // Jede Nachricht zur eigenen Übernahme verlängert die Sperre.
                 extend_lease($pdo, $config, $taskId);
             }
         } elseif ($task['status'] === 'question') {
-            // Antwort des Web-Agenten öffnet die Aufgabe wieder.
+            // Antwort auf eine Rückfrage öffnet die Aufgabe wieder.
             $pdo->prepare("UPDATE tasks SET status = 'open' WHERE id = ?")->execute([$taskId]);
         }
 
@@ -406,7 +395,7 @@ function tool_add_message(PDO $pdo, array $config, array $client, array $args): 
             'text' => $row['text'],
             'created_at' => $row['created_at'],
         ],
-        'task' => out_task($task, $task['project_name'], $role === 'lokal'),
+        'task' => out_task($task, $task['project_name'], true),
     ];
 }
 
