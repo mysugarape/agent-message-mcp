@@ -48,7 +48,12 @@ if ! flock -n 9; then
 fi
 
 # 1. Gibt es offene Aufgaben? Wenn nicht, sofort Schluss.
-if ! mcp_call list_tasks '{"status":"open"}'; then
+#    Mit CLAIM_PROJECT nur im eigenen Projekt nachsehen.
+list_args='{"status":"open"}'
+if [ -n "${CLAIM_PROJECT:-}" ]; then
+    list_args=$(python3 -c 'import json, sys; print(json.dumps({"status": "open", "project": sys.argv[1]}))' "$CLAIM_PROJECT")
+fi
+if ! mcp_call list_tasks "$list_args"; then
     log "FEHLER Offene Aufgaben abfragen: $MCP_ERROR"
     exit 1
 fi
