@@ -1,0 +1,16 @@
+# Real configuration with secrets. Created on the server / local machine, never committed.
+config.php
+config.local.php
+worker/config.env
+config.env
+
+# Logs, agent runs, work folders and temporary files
+*.log
+worker/runs/
+runs/
+work/
+*.tmp
+*.bak
+
+# OS junk
+.DS_Store
