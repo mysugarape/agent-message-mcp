@@ -31,14 +31,21 @@ CREATE TABLE tasks (
     CONSTRAINT fk_tasks_project FOREIGN KEY (project_id) REFERENCES projects (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Nachrichten eines Threads (eine Aufgabe = ein Thread).
+-- is_question: 1 = Rückfrage. reply_to: ID der Nachricht, auf die geantwortet
+-- wird (gleiche Aufgabe, per Werkzeug geprüft; kein Fremdschlüssel, damit
+-- Löschen einer Aufgabe sauber kaskadiert).
 CREATE TABLE messages (
-    id         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-    task_id    INT UNSIGNED NOT NULL,
-    agent      VARCHAR(100) NOT NULL,
-    text       MEDIUMTEXT NOT NULL,
-    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    id          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    task_id     INT UNSIGNED NOT NULL,
+    agent       VARCHAR(100) NOT NULL,
+    text        MEDIUMTEXT NOT NULL,
+    is_question TINYINT(1) NOT NULL DEFAULT 0,
+    reply_to    BIGINT UNSIGNED NULL,
+    created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
     KEY idx_messages_task (task_id, id),
+    KEY idx_messages_reply_to (reply_to),
     CONSTRAINT fk_messages_task FOREIGN KEY (task_id) REFERENCES tasks (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
