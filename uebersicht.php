@@ -4,8 +4,8 @@ declare(strict_types=1);
 /**
  * Agent-Board: Ansichtsseite (uebersicht.php).
  *
- * Reine Ansicht: Projekte, Aufgaben und Nachrichten. Kein Anlegen, kein
- * Kommentieren, keine Freigabe. Zugriff nur mit Passwort (Hash aus config.php).
+ * Reine Ansicht: Projekte, Aufgaben und Nachrichten. Dazu nach Login der
+ * Bereich "Agenten" für Anzeigenamen. Zugriff nur mit Passwort (Hash aus config.php).
  */
 
 $config = require __DIR__ . '/config.php';
@@ -28,6 +28,34 @@ const VIEW_STATUSES = [
 function e(?string $value): string
 {
     return htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+}
+
+function name_length(string $value): int
+{
+    return function_exists('mb_strlen') ? mb_strlen($value, 'UTF-8') : strlen($value);
+}
+
+/**
+ * Token-Namen aus der Konfiguration (gleiche Ableitung wie in mcp.php).
+ *
+ * @return list<string>
+ */
+function agent_token_names(array $config): array
+{
+    $names = [];
+    foreach (($config['tokens'] ?? []) as $entry) {
+        if (!is_array($entry)) {
+            continue;
+        }
+        $name = trim((string)($entry['name'] ?? $entry['role'] ?? ''));
+        if ($name === '') {
+            $name = 'agent';
+        }
+        if (!in_array($name, $names, true)) {
+            $names[] = $name;
+        }
+    }
+    return $names;
 }
 
 function page_head(string $title): void
@@ -147,13 +175,13 @@ a:hover { text-decoration: underline; }
 /* Formularfelder */
 .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .field-label { font-size: .78rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
-select, input[type=password] {
+select, input[type=password], input[type=text] {
   font: inherit; font-size: .95rem; width: 100%; min-height: 42px; padding: 9px 12px;
   color: var(--text); background: var(--surface-2); border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
 }
 select { padding-right: 34px; }
-input[type=password] { background: var(--surface); }
-input[type=password]::placeholder { color: var(--faint); }
+input[type=password], input[type=text] { background: var(--surface); }
+input[type=password]::placeholder, input[type=text]::placeholder { color: var(--faint); }
 
 /* Filter */
 .filters-panel { margin-bottom: 26px; }
@@ -253,6 +281,18 @@ details.fold > summary .count { font-weight: 500; color: var(--faint); }
 }
 .error-text { margin: 0 0 12px; font-size: .88rem; font-weight: 550; color: var(--failed-fg); }
 
+/* Agenten */
+.agents-panel { margin-top: 30px; }
+.agents-title { margin: 0 0 4px; font-size: 1.05rem; font-weight: 650; }
+.agents-hint { margin: 0 0 14px; font-size: .88rem; color: var(--muted); }
+.agents-grid { display: grid; grid-template-columns: 1fr; gap: 14px; margin-bottom: 14px; }
+@media (min-width: 640px) { .agents-grid { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); } }
+.agents-form .btn { min-width: 140px; }
+.saved-note {
+  margin: 0 0 12px; padding: 10px 12px; border-radius: var(--radius-sm); font-size: .9rem;
+  background: var(--done-bg); color: var(--done-fg);
+}
+
 /* Anmeldung */
 .auth { max-width: 400px; margin: clamp(28px, 9vh, 88px) auto 0; }
 .auth-brand { display: flex; align-items: center; gap: 12px; justify-content: center; margin-bottom: 20px; }
@@ -316,6 +356,7 @@ if (empty($_SESSION['csrf']) || !is_string($_SESSION['csrf'])) {
 
 $loggedIn = !empty($_SESSION['view_ok']);
 $loginError = '';
+$agentError = '';
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     $action = (string)($_POST['action'] ?? '');
@@ -346,6 +387,56 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         http_response_code(401);
         $loginError = 'Falsches Passwort.';
         usleep(300000);
+    } elseif ($action === 'save_agents') {
+        if (!$loggedIn) {
+            http_response_code(403);
+            $loginError = 'Bitte zuerst anmelden.';
+        } else {
+            require_once __DIR__ . '/db.php';
+            $posted = $_POST['display_name'] ?? [];
+            $posted = is_array($posted) ? $posted : [];
+            $names = [];
+            foreach (agent_token_names($config) as $tokenName) {
+                $value = $posted[$tokenName] ?? '';
+                $value = is_string($value) ? trim($value) : '';
+                if (name_length($value) > 100) {
+                    $agentError = 'Der Name für „' . $tokenName . '“ ist zu lang (höchstens 100 Zeichen).';
+                    break;
+                }
+                $names[$tokenName] = $value;
+            }
+            if ($agentError !== '') {
+                http_response_code(400);
+            } else {
+                $pdoSave = null;
+                try {
+                    $pdoSave = db($config);
+                    $pdoSave->beginTransaction();
+                    $upsert = $pdoSave->prepare(
+                        'INSERT INTO agent_names (token_name, display_name) VALUES (?, ?)'
+                        . ' ON DUPLICATE KEY UPDATE display_name = VALUES(display_name)'
+                    );
+                    $delete = $pdoSave->prepare('DELETE FROM agent_names WHERE token_name = ?');
+                    foreach ($names as $tokenName => $value) {
+                        if ($value === '') {
+                            $delete->execute([$tokenName]);
+                        } else {
+                            $upsert->execute([$tokenName, $value]);
+                        }
+                    }
+                    $pdoSave->commit();
+                    header('Location: uebersicht.php?saved=agents', true, 303);
+                    exit;
+                } catch (Throwable $ex) {
+                    if ($pdoSave instanceof PDO && $pdoSave->inTransaction()) {
+                        $pdoSave->rollBack();
+                    }
+                    http_response_code(500);
+                    $agentError = 'Namen konnten nicht gespeichert werden.';
+                    error_log('agent-board: uebersicht save agents error: ' . $ex->getMessage());
+                }
+            }
+        }
     } else {
         http_response_code(400);
         $loginError = 'Ungültige Anfrage.';
@@ -390,11 +481,20 @@ $dbError = '';
 $projects = [];
 $tasksByProject = [];
 $messagesByTask = [];
+$agentNames = [];
 $filterProject = 0;
 $filterStatus = '';
 
 try {
     $pdo = db($config);
+
+    try {
+        foreach ($pdo->query('SELECT token_name, display_name FROM agent_names')->fetchAll() as $nameRow) {
+            $agentNames[(string)$nameRow['token_name']] = (string)$nameRow['display_name'];
+        }
+    } catch (Throwable $ex) {
+        $agentNames = []; // Tabelle fehlt (alte Installation): Token-Name anzeigen.
+    }
 
     $projects = $pdo->query('SELECT * FROM projects ORDER BY name ASC')->fetchAll();
 
@@ -595,6 +695,29 @@ page_head('Übersicht');
 <?php endforeach; ?>
 </section>
 <?php endforeach; ?>
+
+<?php $agentTokens = agent_token_names($config); ?>
+<?php if ($agentTokens !== []): ?>
+<section class="panel agents-panel" aria-labelledby="agents-title">
+<h2 id="agents-title" class="agents-title">Agenten</h2>
+<p class="agents-hint">Anzeigename für jeden Token. Leer lassen: Dann erscheint der Token-Name.</p>
+<?php if ($agentError !== ''): ?><p class="error-text" role="alert"><?= e($agentError) ?></p><?php endif; ?>
+<?php if (($_GET['saved'] ?? '') === 'agents'): ?><p class="saved-note" role="status">Namen gespeichert.</p><?php endif; ?>
+<form class="agents-form" method="post" action="uebersicht.php">
+<input type="hidden" name="action" value="save_agents">
+<input type="hidden" name="csrf" value="<?= e($_SESSION['csrf']) ?>">
+<div class="agents-grid">
+<?php foreach ($agentTokens as $i => $tokenName): ?>
+<div class="field">
+<label class="field-label" for="agent-name-<?= $i ?>"><?= e($tokenName) ?></label>
+<input id="agent-name-<?= $i ?>" type="text" name="display_name[<?= e($tokenName) ?>]" value="<?= e($agentNames[$tokenName] ?? '') ?>" maxlength="100" autocomplete="off">
+</div>
+<?php endforeach; ?>
+</div>
+<button class="btn" type="submit">Speichern</button>
+</form>
+</section>
+<?php endif; ?>
 
 <?php endif; ?>
 </main>
