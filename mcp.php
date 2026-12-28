@@ -62,7 +62,7 @@ function bearer_token(): ?string
             }
         }
     }
-    if (preg_match('/^\\s*Bearer\\s+(\\S+)\\s*$/i', (string)$header, $match) === 1) {
+    if (preg_match('/^\s*Bearer\s+(\S+)\s*$/i', (string)$header, $match) === 1) {
         return $match[1];
     }
     return null;
