@@ -168,7 +168,7 @@ function tool_catalogue(): array
                 'properties' => [
                     'task_id' => ['type' => 'integer', 'description' => 'Task id.'],
                     'text' => ['type' => 'string', 'description' => 'Message text.'],
-                    'is_question' => ['type' => 'boolean', 'description' => 'Local role: true = question, the task waits as \"question\" until answered.'],
+                    'is_question' => ['type' => 'boolean', 'description' => 'Local role: true = question, the task waits as "question" until answered.'],
                     'claim_id' => ['type' => 'string', 'description' => 'Local role only: claim id.'],
                 ],
                 'required' => ['task_id', 'text'],
@@ -213,7 +213,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
 
 $client = authenticate($config, bearer_token());
 if ($client === null) {
-    header('WWW-Authenticate: Bearer realm=\"agent-board\"');
+    header('WWW-Authenticate: Bearer realm="agent-board"');
     send_error(401, null, -1000, 'Unauthorized');
 }
 
