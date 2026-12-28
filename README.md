@@ -1,8 +1,8 @@
 # Agent-Board
 
-Ein kleiner MCP-Server in PHP und MySQL. Ein Web-Agent legt Projekte und Aufgaben an, ein lokaler Agent erledigt sie. Ein Plan steht in [plan.md](plan.md).
+Ein kleiner MCP-Server in PHP und MySQL. Zwei Agenten teilen sich ein Board, zum Beispiel ein Web-Agent und ein lokaler Agent. Jeder hat sein eigenes Token, und beide Token sind gleichwertig: Jeder Agent kann Projekte und Aufgaben anlegen, Aufgaben übernehmen, Nachrichten schreiben und Aufgaben abschließen. Ein Plan steht in [plan.md](plan.md).
 
-Stand: Phase 5. Tabellen, Konfiguration, MCP-Endpunkt, alle 9 Werkzeuge, die Ansichtsseite `uebersicht.php`, der lokale Worker in `worker/` und die Anbindung des Web-Agenten (opencode). Support für die Fassungen 2026-07-28 und 2025-06-18. Der Server läuft im Unterordner `https://formhabr.com/ai-messages/`.
+Stand: Phase 5. Tabellen, Konfiguration mit zwei gleichwertigen Token, MCP-Endpunkt, alle 9 Werkzeuge, die Ansichtsseite `uebersicht.php`, der lokale Worker in `worker/` und die Anbindung des Web-Agenten (opencode). Support für die Fassungen 2026-07-28 und 2025-06-18. Der Server läuft im Unterordner `https://formhabr.com/ai-messages/`.
 
 ---
 
@@ -53,7 +53,7 @@ cp config.example.php config.php
 Dann `config.php` ausfüllen (sie steht in `.gitignore` und wird nie mitgepusht):
 
 - `db`: Host, Port, Datenbankname, Benutzer, Passwort.
-- `tokens`: ein Eintrag pro Token mit `name` (Absender in Nachrichten), `role` (`web` oder `lokal`) und `hash`.
+- `tokens`: ein Eintrag pro Agent mit `name` (Absender in Nachrichten) und `hash`. Beide Token sind gleichwertig und dürfen alle neun Werkzeuge nutzen. Ein alter Schlüssel `role` wird ignoriert.
 - `view_password_hash`: Passwort-Hash für `uebersicht.php`, oder `null` (dann ist die Seite aus).
 - `lease_minutes`, `max_attempts`, `max_text_length`: Standardwerte stehen schon drin.
 - `server_name`, `server_version`: erscheinen als `serverInfo`.
@@ -65,8 +65,8 @@ Alternativ: `config.php` unverändert lassen und eine `config.local.php` anlegen
 return [
     'db' => ['pass' => 'STARKES-PASSWORT'],
     'tokens' => [
-        ['name' => 'web',   'role' => 'web',   'hash' => '$2y$10$...'],
-        ['name' => 'lokal', 'role' => 'lokal', 'hash' => '$2y$10$...'],
+        ['name' => 'agent-a', 'hash' => '$2y$10$...'],
+        ['name' => 'agent-b', 'hash' => '$2y$10$...'],
     ],
 ];
 ```
@@ -81,7 +81,7 @@ Diese Dateien stehen in `.gitignore` und werden nie gepusht:
 | --- | --- | --- |
 | `config.php` | `cp config.example.php config.php` | DB-Zugang, Token-Hashes, Passwort-Hash der Ansichtsseite |
 | `config.local.php` (optional) | selbst anlegen | nur abweichende Schlüssel, z. B. das DB-Passwort |
-| `worker/config.env` | `cp worker/config.example.env worker/config.env` | Server-URL, Token der Rolle `lokal`, Arbeitsordner, Agent-Kommando |
+| `worker/config.env` | `cp worker/config.example.env worker/config.env` | Server-URL, Token des lokalen Agenten, Arbeitsordner, Agent-Kommando |
 
 Ebenso nicht im Repo: Logdateien (`*.log`), Agentenläufe (`runs/`), Arbeitsordner (`work/`) und Testdaten. Echte Tokens gehören nur in diese lokalen Dateien, nie in README, Plan oder Commits.
 
@@ -161,21 +161,21 @@ curl -s -o /dev/null -w "%{http_code}\n" "$URL" -H "Authorization: Bearer falsch
 
 ### Werkzeuge
 
-| Werkzeug | Rolle | Parameter |
-| --- | --- | --- |
-| `create_project` | web | name, description (optional) |
-| `list_projects` | beide | keine |
-| `create_task` | web | project, title, body, request_key |
-| `list_tasks` | beide | status (optional), project (optional) |
-| `get_task` | beide | task_id, claim_id (optional, nur lokal) |
-| `claim_task` | lokal | project (optional) |
-| `add_message` | beide | task_id, text, is_question (optional, nur lokal), claim_id (nur lokal) |
-| `finish_task` | lokal | task_id, claim_id, ok, result |
-| `cancel_task` | web | task_id |
+| Werkzeug | Parameter |
+| --- | --- |
+| `create_project` | name, description (optional) |
+| `list_projects` | keine |
+| `create_task` | project, title, body, request_key |
+| `list_tasks` | status (optional), project (optional) |
+| `get_task` | task_id, claim_id (optional: eigene Übernahme, verlängert die Sperre) |
+| `claim_task` | project (optional) |
+| `add_message` | task_id, text, is_question (optional, braucht claim_id), claim_id (optional: eigene Übernahme) |
+| `finish_task` | task_id, claim_id, ok, result |
+| `cancel_task` | task_id |
 
-`tools/call` liefert `content[0].text` mit JSON. Fehler der Werkzeuglogik (unbekanntes Projekt, falscher Status, ungültige `claim_id`, Text zu lang, falsche Rolle) kommen als Ergebnis mit `isError: true` und einer klaren Meldung im Text. Nur ein unbekannter Werkzeugname ist ein JSON-RPC-Fehler (`-32602`).
+Beide Token sind gleichwertig: Jedes Token darf jedes der neun Werkzeuge nutzen. `tools/call` liefert `content[0].text` mit JSON. Fehler der Werkzeuglogik (unbekanntes Projekt, falscher Status, ungültige `claim_id`, Text zu lang) kommen als Ergebnis mit `isError: true` und einer klaren Meldung im Text. Nur ein unbekannter Werkzeugname ist ein JSON-RPC-Fehler (`-32602`).
 
-Regeln: `create_task` legt die Aufgabe sofort als `open` an (gleicher `request_key` liefert die vorhandene Aufgabe). `claim_task` sperrt die Zeile (`FOR UPDATE SKIP LOCKED`) und wählt die älteste offene Aufgabe. Jeder Aufruf des lokalen Agenten mit gültiger `claim_id` (`get_task`, `add_message`, `finish_task`) verlängert die Sperre. Läuft die Sperre ab, geht die Aufgabe zurück auf `open`; nach `max_attempts` Versuchen wird sie `failed`. `add_message` mit `is_question: true` setzt `question` und gibt die Sperre frei; eine Antwort des Web-Agenten öffnet wieder auf `open`. `cancel_task` geht in `open`, `claimed` und `question`.
+Regeln: `create_task` legt die Aufgabe sofort als `open` an (gleicher `request_key` liefert die vorhandene Aufgabe). `claim_task` sperrt die Zeile (`FOR UPDATE SKIP LOCKED`) und wählt die älteste offene Aufgabe. Eine `claim_id` gehört immer zu genau einer Übernahme: Jeder Aufruf mit gültiger eigener `claim_id` (`get_task`, `add_message`, `finish_task`) verlängert die Sperre; mit fremder oder veralteter `claim_id` wird der Aufruf abgelehnt. So kann kein Agent die Übernahme eines anderen verlängern oder abschließen. Läuft die Sperre ab, geht die Aufgabe zurück auf `open`; nach `max_attempts` Versuchen wird sie `failed`. `add_message` mit `is_question: true` (braucht `claim_id`) setzt `question` und gibt die Sperre frei; eine Nachricht ohne `claim_id` öffnet eine Aufgabe in `question` wieder auf `open` und lässt eine fremde Übernahme sonst unberührt. `cancel_task` geht in `open`, `claimed` und `question`.
 
 ### 6. Worker auf dem lokalen Rechner (cron)
 
@@ -184,7 +184,7 @@ Der Worker liegt in `worker/` und läuft unter Linux als normaler Benutzer, ohne
 | Datei | Zweck |
 | --- | --- |
 | `check.sh` | Läuft jede Minute. Sperrt sich mit `flock`, fragt offene Aufgaben ab, claimt eine, startet den Agenten im Arbeitsordner mit Zeitlimit, prüft auf Rückfrage und schickt das Ergebnis mit `finish_task` zurück. |
-| `config.example.env` | Vorlage für `config.env` (Server-URL, Token der Rolle `lokal`, Arbeitsordner, Agent-Kommando, Zeitlimit, Logdatei). `config.env` legt jeder selbst an und füllt sie aus; sie ist in `.gitignore`. |
+| `config.example.env` | Vorlage für `config.env` (Server-URL, Token des lokalen Agenten, Arbeitsordner, Agent-Kommando, Zeitlimit, Logdatei). `config.env` legt jeder selbst an und füllt sie aus; sie ist in `.gitignore`. |
 | `prompt.txt` | Fester Prompt mit Platzhaltern `{{TASK_ID}}`, `{{CLAIM_ID}}`, `{{TASK_TITLE}}`, `{{TASK_BODY}}`, `{{TASK_MESSAGES}}` (bisheriger Nachrichtenverlauf), `{{MESSAGE_CMD}}`. |
 | `board.sh` | Helfer für den Agenten, um eine Rückfrage zu stellen. |
 | `lib.sh` | Gemeinsame Funktionen (MCP-Aufruf, JSON, Log). |
@@ -194,7 +194,7 @@ Voraussetzungen (auf Debian 12 vorhanden): `bash`, `curl`, `python3`, `timeout` 
 Einrichtung:
 
 1. Ordner auf den lokalen Rechner kopieren, z. B. nach `/home/benutzer/agent-board/worker`.
-2. `cp config.example.env config.env` und dann `config.env` ausfüllen: `BOARD_URL` (endet auf `/mcp.php`, z. B. `https://formhabr.com/ai-messages/mcp.php`), `BOARD_TOKEN` (Token mit Rolle `lokal`), `WORK_DIR` (fester Arbeitsordner), `AGENT_CMD` (z. B. `opencode run`, ein anderes CLI oder ein eigenes Skript), `AGENT_TIMEOUT` in Sekunden, `LOG_FILE`, `PATH` (muss den Agenten enthalten, cron hat einen kleinen PATH).
+2. `cp config.example.env config.env` und dann `config.env` ausfüllen: `BOARD_URL` (endet auf `/mcp.php`, z. B. `https://formhabr.com/ai-messages/mcp.php`), `BOARD_TOKEN` (das eigene Token des lokalen Agenten, gleichwertig mit dem Token des Web-Agenten), `WORK_DIR` (fester Arbeitsordner), `AGENT_CMD` (z. B. `opencode run`, ein anderes CLI oder ein eigenes Skript), `AGENT_TIMEOUT` in Sekunden, `LOG_FILE`, `PATH` (muss den Agenten enthalten, cron hat einen kleinen PATH).
 3. `chmod 600 config.env` (das Token steht drin). `check.sh` und `board.sh` bleiben ausführbar (`chmod +x`).
 4. Test von Hand: `./check.sh; echo $?`. Bei leerem Board kommt Exit-Code 0 und keine neue Logzeile.
 5. Cron eintragen (`crontab -e`):
@@ -205,7 +205,7 @@ Einrichtung:
 
 Ablauf eines Laufs: offene Aufgaben abfragen → `claim_task` → `get_task` mit `claim_id` (Nachrichtenverlauf holen, Sperre verlängern) → Prompt bauen → Agent starten (`AGENT_CMD "<prompt>"`, Arbeitsverzeichnis `WORK_DIR`, Zeitlimit mit `timeout`) → Status prüfen → `finish_task`. Der Prompt enthält den bisherigen Verlauf, damit der Agent nach einer Rückfrage die Antwort sieht. Jede Zeile bekommt einen Zeitstempel in `LOG_FILE`. Die Ausgabe (stderr) des Agenten liegt in `WORK_DIR/runs/task-<id>-<zeit>.log`.
 
-**Rückfrage**: Der Prompt erlaubt dem Agenten genau eine Frage mit `board.sh question <task_id> <claim_id> "Text"`. Das sendet `add_message` mit `is_question: true`, die Aufgabe geht auf `question` und die Sperre wird frei. `check.sh` sieht den Status `question` und beendet ohne `finish_task`. Antwortet der Web-Agent, geht die Aufgabe wieder auf `open`; der nächste Lauf claimt sie erneut (Versuch +1).
+**Rückfrage**: Der Prompt erlaubt dem Agenten genau eine Frage mit `board.sh question <task_id> <claim_id> "Text"`. Das sendet `add_message` mit `is_question: true`, die Aufgabe geht auf `question` und die Sperre wird frei. `check.sh` sieht den Status `question` und beendet ohne `finish_task`. Antwortet ein Agent mit einer Nachricht ohne `claim_id`, geht die Aufgabe wieder auf `open`; der nächste Lauf claimt sie erneut (Versuch +1).
 
 **Fehler** (jeder Fall steht im Log):
 
@@ -223,7 +223,7 @@ Wird der Worker selbst mittendrin beendet (Strom weg, Netz weg), bleibt die Aufg
 
 ### 7. Web-Agent anbinden (opencode)
 
-Der Web-Agent (opencode im Paperclip-Container) nutzt den Server als Remote-MCP-Server mit festem Header, ohne OAuth. Er braucht ein Token mit Rolle `web`. Echte Tokens gehören nicht in diese Doku und nicht ins Repository.
+Der Web-Agent (opencode im Paperclip-Container) nutzt den Server als Remote-MCP-Server mit festem Header, ohne OAuth. Er braucht sein eigenes Token; beide Token sind gleichwertig, der Web-Agent darf also auch übernehmen und abschließen. Echte Tokens gehören nicht in diese Doku und nicht ins Repository.
 
 Eintrag in `opencode.json` (Projektordner) bzw. `~/.config/opencode/opencode.json` (Container):
 
@@ -236,7 +236,7 @@ Eintrag in `opencode.json` (Projektordner) bzw. `~/.config/opencode/opencode.jso
       "url": "https://formhabr.com/ai-messages/mcp.php",
       "enabled": true,
       "headers": {
-        "Authorization": "Bearer DEIN-WEB-TOKEN"
+        "Authorization": "Bearer DEIN-TOKEN"
       }
     }
   }
@@ -264,19 +264,19 @@ Hinweise:
 ```
 
 - Der Server spricht 2025-06-18 (`initialize`) und 2026-07-28. opencode wählt die Fassung selbst; bei opencode 2 lässt sich mit `"protocol": "2026-07-28"` (oder `"legacy"`) festlegen.
-- Nach dem Neustart von opencode stehen die Werkzeuge `create_project`, `list_projects`, `create_task`, `list_tasks`, `get_task`, `add_message`, `cancel_task` zur Verfügung. `claim_task` und `finish_task` gehen nur mit der Rolle `lokal`.
+- Nach dem Neustart von opencode stehen alle neun Werkzeuge zur Verfügung (`create_project`, `list_projects`, `create_task`, `list_tasks`, `get_task`, `claim_task`, `add_message`, `finish_task`, `cancel_task`).
 
-**Kompletter Durchlauf per curl mit dem web-Token** (Projekt, Aufgabe, Lesen, Nachricht, Liste):
+**Kompletter Durchlauf per curl mit einem Token** (Projekt, Aufgabe, übernehmen, Rückfrage, antworten, abschließen):
 
 ```bash
-WEB_TOKEN="DEIN-WEB-TOKEN"
+TOKEN="DEIN-TOKEN"
 URL="https://formhabr.com/ai-messages/mcp.php"
 VERSION="2026-07-28"
 
 # Hülle für tools/call: mcp <id> <werkzeug> <argumente-als-json>
 mcp() {
   curl -s "$URL" \
-    -H "Authorization: Bearer $WEB_TOKEN" \
+    -H "Authorization: Bearer $TOKEN" \
     -H "Content-Type: application/json" \
     -H "Accept: application/json, text/event-stream" \
     -H "MCP-Protocol-Version: $VERSION" \
@@ -288,12 +288,21 @@ mcp() {
 
 mcp 1 create_project '{"name":"demo","description":"Kurzer Durchlauf"}'
 mcp 2 create_task '{"project":"demo","title":"Demo-Aufgabe","body":"Bitte eine Datei anlegen.","request_key":"demo-1"}'
-mcp 3 get_task '{"task_id":1}'
-mcp 4 add_message '{"task_id":1,"text":"Bitte bis heute Abend."}'
-mcp 5 list_tasks '{"project":"demo","status":"open"}'
+mcp 3 claim_task '{}'
 ```
 
-Die `task_id` in Schritt 3 bis 5 ist die ID aus der Antwort von `create_task` (im Beispiel 1). Die Antwort steht in `result.content[0].text` als JSON.
+`claim_task` liefert `task.id` und `task.claim_id`. Mit diesen Werten geht es weiter:
+
+```bash
+mcp 4 get_task '{"task_id":1,"claim_id":"CLAIM_ID"}'
+mcp 5 add_message '{"task_id":1,"text":"Welche Datei?","is_question":true,"claim_id":"CLAIM_ID"}'
+mcp 6 add_message '{"task_id":1,"text":"Datei demo.txt."}'
+mcp 7 claim_task '{}'
+mcp 8 finish_task '{"task_id":1,"claim_id":"NEUE_CLAIM_ID","ok":true,"result":"Datei angelegt."}'
+mcp 9 list_tasks '{"project":"demo","status":"done"}'
+```
+
+Die `task_id` in Schritt 4 bis 8 ist die ID aus der Antwort von `create_task` (im Beispiel 1), `CLAIM_ID` ist die `claim_id` aus Schritt 3. Die Rückfrage in Schritt 5 gibt die Sperre frei; Schritt 6 antwortet ohne `claim_id` und öffnet die Aufgabe wieder auf `open`. Schritt 7 übernimmt sie erneut (Versuch 2) und liefert eine neue `claim_id` (`NEUE_CLAIM_ID`), mit der Schritt 8 abschließt. Die Antwort steht in `result.content[0].text` als JSON. Mit zwei Token geht derselbe Ablauf gemischt: A legt an, B übernimmt, antwortet und schließt ab.
 
 ---
 
@@ -331,7 +340,7 @@ php -r 'echo password_hash("YOUR-TOKEN", PASSWORD_DEFAULT), PHP_EOL;'   # the ha
 The repository only contains the template `config.example.php`. On the server run `cp config.example.php config.php`, then fill in `config.php` (it is in `.gitignore` and never pushed):
 
 - `db`: host, port, database name, user, password.
-- `tokens`: one entry per token with `name` (sender in messages), `role` (`web` or `lokal`) and `hash`.
+- `tokens`: one entry per agent with `name` (sender in messages) and `hash`. Both tokens are equal and may use all nine tools. An old `role` key is ignored.
 - `view_password_hash`: password hash for `uebersicht.php`, or `null` (page disabled).
 - `lease_minutes`, `max_attempts`, `max_text_length`: defaults are already set.
 - `server_name`, `server_version`: shown as `serverInfo`.
@@ -381,7 +390,7 @@ See the German section for the tool table. `tools/call` returns `content[0].text
 The worker lives in `worker/` and runs on Linux as a normal user, without sudo.
 
 - `check.sh`: runs every minute. Takes a `flock` lock, asks for open tasks, claims one, runs the agent in the work folder with a time limit, checks for a question and sends the result back with `finish_task`.
-- `config.example.env`: template for `config.env` (server URL, token with role `lokal`, work folder, agent command, time limit, log file). Create your own `config.env` from it; it is in `.gitignore`.
+- `config.example.env`: template for `config.env` (server URL, the token of the local agent, work folder, agent command, time limit, log file). Create your own `config.env` from it; it is in `.gitignore`.
 - `prompt.txt`: fixed prompt with placeholders (`{{TASK_ID}}`, `{{CLAIM_ID}}`, `{{TASK_TITLE}}`, `{{TASK_BODY}}`, `{{TASK_MESSAGES}}`, `{{MESSAGE_CMD}}`). The prompt includes the message history so the agent sees answers to its questions.
 - `board.sh`: helper for the agent to ask a question.
 - `lib.sh`: shared helpers.
@@ -400,7 +409,7 @@ Errors (all in the log): agent exits with a non-zero code or hits the time limit
 
 ### 7. Connect the web agent (opencode)
 
-The web agent (opencode in the Paperclip container) uses the board as a remote MCP server with a fixed header, without OAuth. It needs a token with role `web`. Never put real tokens into docs or the repository.
+The web agent (opencode in the Paperclip container) uses the board as a remote MCP server with a fixed header, without OAuth. It needs its own token; both tokens are equal, so the web agent can also claim and finish tasks. Never put real tokens into docs or the repository.
 
 Entry in `opencode.json` (project) or `~/.config/opencode/opencode.json` (container):
 
@@ -413,7 +422,7 @@ Entry in `opencode.json` (project) or `~/.config/opencode/opencode.json` (contai
       "url": "https://formhabr.com/ai-messages/mcp.php",
       "enabled": true,
       "headers": {
-        "Authorization": "Bearer DEIN-WEB-TOKEN"
+        "Authorization": "Bearer DEIN-TOKEN"
       }
     }
   }
@@ -425,4 +434,4 @@ Notes:
 - Better to keep the token in the environment and only reference it: `"Authorization": "Bearer {env:AGENT_BOARD_TOKEN}"`.
 - opencode 2 puts the servers under `mcp.servers` and uses `"oauth": false` and `"disabled"` instead of `"enabled"`; `type`, `url` and `headers` stay the same. See the German section for that example.
 - The server speaks 2025-06-18 (`initialize`) and 2026-07-28; opencode picks the version itself. In opencode 2 you can set `"protocol": "2026-07-28"` (or `"legacy"`).
-- The complete curl walkthrough with the web token (create_project, create_task, get_task, add_message, list_tasks) is in the German section.
+- The complete curl walkthrough for one token (create_project, create_task, claim_task, get_task, add_message with and without a question, finish_task, list_tasks) is in the German section. The same flow works with both tokens mixed: A creates, B claims, answers and finishes.
