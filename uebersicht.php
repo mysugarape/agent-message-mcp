@@ -945,6 +945,18 @@ Andere Filter wählen oder <a href="uebersicht.php">alle anzeigen</a>.
     if ($lastAgent === '') {
         $lastAgent = $lastMsg !== null ? 'Unbekannt' : '';
     }
+    // Ergebnis-Kasten nur zeigen, wenn der Ergebnis-Text nicht schon als
+    // Nachricht im Verlauf steht (z. B. bei alten Aufgaben ohne Abschlussnachricht).
+    $resultText = $task['result'] !== null ? trim((string)$task['result']) : '';
+    $resultInThread = false;
+    if ($resultText !== '') {
+        foreach ($msgs as $msg) {
+            if (trim((string)$msg['text']) === $resultText) {
+                $resultInThread = true;
+                break;
+            }
+        }
+    }
 ?>
 <article class="thread panel" id="task-<?= $tid ?>" aria-labelledby="task-title-<?= $tid ?>">
 <header class="thread-head">
@@ -973,7 +985,7 @@ Offen für Antworten – neue Nachrichten bleiben in diesem Thread.
 </p>
 </header>
 <div class="thread-body">
-<?php if ($task['result'] !== null && $task['result'] !== ''): ?>
+<?php if ($resultText !== '' && !$resultInThread): ?>
 <div class="result">
 <span class="result-label"><?= $taskClosed ? 'Ergebnis:' : 'Letztes Ergebnis:' ?></span>
 <p class="prose"><?= e((string)$task['result']) ?></p>

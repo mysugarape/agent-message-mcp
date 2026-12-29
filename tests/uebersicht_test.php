@@ -1,0 +1,367 @@
+<?php
+declare(strict_types=1);
+
+// UI tests for uebersicht.php against a running test server.
+// Run: php tests/uebersicht_test.php
+// Env: BOARD_TEST_DB_HOST, BOARD_TEST_DB_PORT, BOARD_TEST_DB_NAME,
+//      BOARD_TEST_DB_USER, BOARD_TEST_DB_PASS, BOARD_TEST_URL,
+//      BOARD_TEST_VIEW_PASSWORD.
+
+error_reporting(E_ALL);
+ini_set('display_errors', '1');
+
+require_once __DIR__ . '/../tools.php';
+
+$config = [
+    'db' => [
+        'host' => getenv('BOARD_TEST_DB_HOST') ?: '127.0.0.1',
+        'port' => (int)(getenv('BOARD_TEST_DB_PORT') ?: 3307),
+        'name' => getenv('BOARD_TEST_DB_NAME') ?: 'agent_board',
+        'user' => getenv('BOARD_TEST_DB_USER') ?: 'agent_board',
+        'pass' => getenv('BOARD_TEST_DB_PASS') ?: 'test-pass',
+        'charset' => 'utf8mb4',
+    ],
+    'tokens' => [['name' => 'web'], ['name' => 'lokal']],
+    'lease_minutes' => 15,
+    'max_attempts' => 3,
+    'max_text_length' => 20000,
+];
+$pdo = db($config);
+$base = getenv('BOARD_TEST_URL') ?: 'http://127.0.0.1:8099/ai-messages/uebersicht.php';
+$viewPassword = getenv('BOARD_TEST_VIEW_PASSWORD') ?: 'geheim123';
+$jar = sys_get_temp_dir() . '/board-test-cookies-ui.txt';
+$jarAnon = sys_get_temp_dir() . '/board-test-cookies-anon.txt';
+@unlink($jar);
+@unlink($jarAnon);
+$passed = 0;
+$failed = 0;
+
+function check(string $name, bool $ok, string $detail = ''): void
+{
+    global $passed, $failed;
+    if ($ok) {
+        $passed++;
+    } else {
+        $failed++;
+        echo "FAIL: {$name}" . ($detail !== '' ? ' -- ' . substr($detail, 0, 400) : '') . "\n";
+    }
+}
+
+function tool(string $name, array $args, string $client = 'web'): array
+{
+    global $config;
+    $res = mcp_call_tool($config, ['name' => $client], $name, $args);
+    $data = json_decode($res['text'], true);
+    if ($res['isError']) {
+        check("tool $name ok", false, $res['text']);
+    }
+    return $data;
+}
+
+function req(string $method, string $url, ?array $post = null, string $cookieJar = ''): array
+{
+    $ch = curl_init($url);
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_HEADER => true,
+        CURLOPT_FOLLOWLOCATION => false,
+        CURLOPT_CUSTOMREQUEST => $method,
+        CURLOPT_TIMEOUT => 20,
+    ]);
+    if ($cookieJar !== '') {
+        curl_setopt($ch, CURLOPT_COOKIEJAR, $cookieJar);
+        curl_setopt($ch, CURLOPT_COOKIEFILE, $cookieJar);
+    }
+    if ($post !== null) {
+        curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($post));
+    }
+    $raw = (string)curl_exec($ch);
+    $status = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    $headerSize = (int)curl_getinfo($ch, CURLINFO_HEADER_SIZE);
+    $headers = substr($raw, 0, $headerSize);
+    $body = substr($raw, $headerSize);
+    return ['status' => $status, 'headers' => $headers, 'body' => $body];
+}
+
+function csrf(string $html): string
+{
+    if (preg_match('/name="csrf" value="([a-f0-9]+)"/', $html, $m) === 1) {
+        return $m[1];
+    }
+    return '';
+}
+
+/** Thread HTML of one conversation. */
+function article(string $html, int $taskId): string
+{
+    if (preg_match('/<article class="thread panel" id="task-' . $taskId . '" .*?<\/article>/s', $html, $m) === 1) {
+        return $m[0];
+    }
+    return '';
+}
+
+/** List item HTML of one conversation. */
+function conv(string $html, int $taskId): string
+{
+    if (preg_match('/<a class="conv[^"]*" href="uebersicht\.php\?open=' . $taskId . '[^"]*#task-' . $taskId . '".*?<\/a>/s', $html, $m) === 1) {
+        return $m[0];
+    }
+    return '';
+}
+
+/** Text inside the chat-quote blocks. */
+function quoteTexts(string $articleHtml): string
+{
+    if (preg_match_all('/<div class="chat-quote">.*?<\/div>/s', $articleHtml, $m) > 0) {
+        return implode("\n", $m[0]);
+    }
+    return '';
+}
+
+// --- fixtures ---------------------------------------------------------------
+$pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
+foreach (['agent_names', 'task_reads', 'messages', 'tasks', 'projects'] as $table) {
+    $pdo->exec("TRUNCATE TABLE {$table}");
+}
+$pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
+
+$pdo->exec("INSERT INTO agent_names (token_name, display_name) VALUES ('web', 'Buffy'), ('lokal', 'Buddy')");
+tool('create_project', ['name' => 'website', 'description' => 'Webseite']);
+tool('create_project', ['name' => 'archiv'], 'lokal');
+
+// Task 1: question, answer with reply_to, done (the thread from Dev's example).
+$t1 = tool('create_task', ['project' => 'website', 'title' => 'Hallo Buddy', 'body' => 'Wie weit ist das Team?', 'request_key' => 'ui-1']);
+$tid1 = (int)$t1['task']['id'];
+$c1 = tool('claim_task', ['project' => 'website'], 'lokal');
+$q1 = tool('add_message', ['task_id' => $tid1, 'text' => 'Hallo Buddy, wie weit ist das Team?', 'is_question' => true, 'claim_id' => $c1['task']['claim_id']], 'lokal');
+$q1id = (int)$q1['message']['id'];
+$a1 = tool('add_message', ['task_id' => $tid1, 'text' => 'Das Team steht, wir können starten.', 'reply_to' => $q1id], 'web');
+$c2 = tool('claim_task', ['project' => 'website'], 'lokal');
+tool('finish_task', ['task_id' => $tid1, 'claim_id' => $c2['task']['claim_id'], 'ok' => true, 'result' => 'Team steht.'], 'lokal');
+// Closed task gets a reply that reopens it, then it is finished again:
+$t4 = tool('create_task', ['project' => 'website', 'title' => 'Wieder geöffnet', 'body' => 'B', 'request_key' => 'ui-4']);
+$tid4 = (int)$t4['task']['id'];
+$c4 = tool('claim_task', ['project' => 'website'], 'lokal');
+$aid4 = tool('add_message', ['task_id' => $tid4, 'text' => 'Erster Durchlauf.', 'claim_id' => $c4['task']['claim_id']], 'lokal');
+tool('finish_task', ['task_id' => $tid4, 'claim_id' => $c4['task']['claim_id'], 'ok' => true, 'result' => 'Alt.'], 'lokal');
+tool('add_message', ['task_id' => $tid4, 'text' => 'Bitte noch eine Datei.', 'reply_to' => (int)$aid4['message']['id']], 'web');
+// Task 4 is now open and keeps the old result.
+
+// Task 2: old-style task without is_question / reply_to, open, with link and code.
+$t2 = tool('create_task', ['project' => 'website', 'title' => 'Alte Aufgabe', 'body' => 'Alter Auftrag.', 'request_key' => 'ui-2']);
+$tid2 = (int)$t2['task']['id'];
+$pdo->exec("INSERT INTO messages (task_id, agent, text, created_at) VALUES
+    ({$tid2}, 'Buffy', 'Alte Nachricht ohne Bezug', '2026-12-01 09:00:00'),
+    ({$tid2}, 'Buddy', 'Alte Antwort ohne Bezug', '2026-12-01 09:05:00')");
+$linkMsg = tool('add_message', ['task_id' => $tid2, 'text' => 'Siehe https://example.com/doku. Und `demo.php` bitte prüfen.', 'reply_to' => null], 'web');
+
+// Task 3: cancelled with a broken reply_to, a cross-task reply_to, XSS and a long question.
+$t3 = tool('create_task', ['project' => 'website', 'title' => 'Kaputte Referenz', 'body' => 'B', 'request_key' => 'ui-3']);
+$tid3 = (int)$t3['task']['id'];
+$longText = str_repeat('Sehr lange Frage ', 30) . '<b>Ende</b>';
+$pdo->prepare("INSERT INTO messages (task_id, agent, text, is_question, reply_to, created_at) VALUES (?, 'Buffy', ?, 1, NULL, '2026-12-28 10:00:00')")
+    ->execute([$tid3, $longText]);
+$longQid = (int)$pdo->lastInsertId();
+$pdo->prepare("INSERT INTO messages (task_id, agent, text, is_question, reply_to, created_at) VALUES (?, 'Buddy', ?, 0, ?, '2026-12-28 10:05:00')")
+    ->execute([$tid3, '<script>alert("xss")</script> & "zitat"', $longQid]);
+$pdo->exec("INSERT INTO messages (task_id, agent, text, is_question, reply_to, created_at) VALUES
+    ({$tid3}, 'Buffy', 'Antwort mit kaputtem Bezug', 0, 999999, '2026-12-28 10:10:00'),
+    ({$tid3}, 'Buddy', 'Antwort mit Bezug auf andere Aufgabe', 0, {$q1id}, '2026-12-28 10:15:00')");
+tool('cancel_task', ['task_id' => $tid3]);
+
+// Task 5: failed. Task 6: claimed (with lease).
+$t5 = tool('create_task', ['project' => 'archiv', 'title' => 'Fehlgeschlagen', 'body' => 'B', 'request_key' => 'ui-5']);
+$tid5 = (int)$t5['task']['id'];
+$pdo->exec("UPDATE tasks SET status = 'failed', result = 'Ging schief.' WHERE id = {$tid5}");
+$t6 = tool('create_task', ['project' => 'archiv', 'title' => 'In Arbeit', 'body' => 'B', 'request_key' => 'ui-6']);
+$tid6 = (int)$t6['task']['id'];
+$pdo->exec("UPDATE tasks SET status = 'claimed', claim_id = 'abc', lease_until = '2030-01-01 00:00:00', updated_at = '2026-01-01 00:00:00' WHERE id = {$tid6}");
+
+// --- anonymous access -------------------------------------------------------
+$anon = req('GET', $base, null, $jarAnon);
+check('anonymous gets login page', $anon['status'] === 200 && str_contains($anon['body'], 'Anmeldung') && str_contains($anon['body'], 'name="password"'));
+check('anonymous sees no data', !str_contains($anon['body'], 'Hallo Buddy') && !str_contains($anon['body'], 'class="conv-list"') && !str_contains($anon['body'], 'Kaputte Referenz') && !str_contains($anon['body'], '>website</h2>'));
+check('security header nosniff', stripos($anon['headers'], 'X-Content-Type-Options: nosniff') !== false);
+check('security header frame', stripos($anon['headers'], 'X-Frame-Options: DENY') !== false);
+check('security header referrer', stripos($anon['headers'], 'Referrer-Policy: no-referrer') !== false);
+check('security header csp', stripos($anon['headers'], "Content-Security-Policy: default-src 'none'") !== false);
+check('security header cache', stripos($anon['headers'], 'Cache-Control: no-store') !== false);
+
+$loginCsrf = csrf($anon['body']);
+check('login page has csrf', $loginCsrf !== '');
+$badCsrf = req('POST', $base, ['action' => 'login', 'csrf' => 'falsch', 'password' => $viewPassword], $jarAnon);
+check('login without valid csrf is 400', $badCsrf['status'] === 400 && str_contains($badCsrf['body'], 'Ungültige Anfrage'));
+$badPw = req('POST', $base, ['action' => 'login', 'csrf' => $loginCsrf, 'password' => 'falsch'], $jarAnon);
+check('wrong password is 401', $badPw['status'] === 401 && str_contains($badPw['body'], 'Falsches Passwort'));
+$login = req('POST', $base, ['action' => 'login', 'csrf' => $loginCsrf, 'password' => $viewPassword], $jarAnon);
+check('login redirects', $login['status'] === 303 && stripos($login['headers'], 'Location: uebersicht.php') !== false);
+
+// save_agents without login -> 403 (valid CSRF token, fresh session, not logged in)
+$jar2 = sys_get_temp_dir() . '/board-test-cookies-ui2.txt';
+@unlink($jar2);
+$fresh = req('GET', $base, null, $jar2);
+$noLogin = req('POST', $base, ['action' => 'save_agents', 'csrf' => csrf($fresh['body']), 'display_name' => ['web' => 'X']], $jar2);
+check('save_agents without login is 403', $noLogin['status'] === 403 && str_contains($noLogin['body'], 'Bitte zuerst anmelden'));
+check('save_agents without login changes nothing', (string)$pdo->query("SELECT display_name FROM agent_names WHERE token_name = 'web'")->fetchColumn() === 'Buffy');
+
+// --- logged in page (first visit records the seen state) ---------------------
+$page = req('GET', $base, null, $jarAnon);
+$html = $page['body'];
+check('page is 200', $page['status'] === 200);
+check('no script tag', stripos($html, '<script') === false);
+check('no external resources', stripos($html, '<link') === false && !preg_match('/\ssrc=/', $html));
+check('no inline event handlers', !preg_match('/\son(click|load|error|mouseover)=/i', $html));
+$pageCsrf = csrf($html);
+check('page has csrf', $pageCsrf !== '');
+
+// Design markers: messenger layout, two panes on desktop, single column on mobile.
+check('design workspace grid', str_contains($html, 'class="workspace"') && str_contains($html, 'grid-template-columns: 320px minmax(0, 1fr)'));
+check('design conv list and threads', str_contains($html, 'class="panel conv-panel" id="liste"') && str_contains($html, 'class="threads"'));
+check('design thread anchors', str_contains($html, '.thread:target { display: block; }') && str_contains($html, 'href="uebersicht.php?open=' . $tid1 . '#task-' . $tid1 . '"'));
+check('design active css per task', str_contains($html, 'body:has(#task-' . $tid1 . ':target) .conv[href$="#task-' . $tid1 . '"]'));
+check('design mobile hides list in thread', str_contains($html, '.workspace:has(.thread:target) .conv-panel { display: none; }'));
+check('design back link', str_contains($html, 'class="back-link" href="#liste"'));
+check('design sticky list on desktop', str_contains($html, '.conv-panel { position: sticky;'));
+check('design light and dark palettes', str_contains($html, '--chat-bg: #f6f7fa;') && str_contains($html, '@media (prefers-color-scheme: dark)') && str_contains($html, '--chat-bg: #111720;'));
+check('design bubble variables', str_contains($html, '--chat-right-bg: #e7efff;') && str_contains($html, '--chat-left-bg: #ffffff;'));
+check('design focus ring', str_contains($html, ':focus-visible { outline: 2px solid var(--accent);'));
+check('design link and code styles', str_contains($html, '.chat-text a {') && str_contains($html, '.chat-text code {'));
+
+// Conversation list: one item per task, preview, status, project, time.
+check('list header', str_contains($html, '<h2 class="panel-title">Unterhaltungen</h2>'));
+check('list summary', str_contains($html, '6 Unterhaltungen'));
+$c1 = conv($html, $tid1);
+check('conv item exists', $c1 !== '');
+check('conv title and preview', str_contains($c1, 'Hallo Buddy') && str_contains($c1, 'Team steht.'));
+check('conv status badge done', str_contains($c1, 'badge st-done') && str_contains($c1, 'Erledigt'));
+check('conv project and time', str_contains($c1, 'conv-project">website<') && preg_match('/\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/', $c1) === 1);
+check('conv avatar initial', preg_match('/conv-avatar" aria-hidden="true">B<\/span>/', $c1) === 1);
+$c6 = conv($html, $tid6);
+check('conv without messages', str_contains($c6, 'Noch keine Nachrichten') && str_contains($c6, 'conv-avatar" aria-hidden="true">#</span>') && str_contains($c6, 'badge st-claimed'));
+check('first visit has no unread marker', !str_contains($html, 'class="conv-new"') && !str_contains($html, ' unread"'));
+
+// Sorting by last activity: the task with the newest message comes first.
+$order = [];
+if (preg_match_all('/<a class="conv[^"]*" href="uebersicht\.php\?open=(\d+)/', $html, $m) > 0) {
+    $order = array_map('intval', $m[1]);
+}
+$expectedOrder = array_map('intval', $pdo->query('SELECT t.id FROM tasks t ORDER BY COALESCE((SELECT MAX(m.created_at) FROM messages m WHERE m.task_id = t.id), t.updated_at) DESC, t.id DESC')->fetchAll(PDO::FETCH_COLUMN));
+check('list sorted by last activity', $order !== [] && $order === $expectedOrder && array_search($tid2, $order, true) < array_search($tid4, $order, true) && array_search($tid3, $order, true) < array_search($tid6, $order, true), json_encode($order) . ' vs ' . json_encode($expectedOrder));
+
+// Task 1 thread: done, question + answer in one chat.
+$a1html = article($html, $tid1);
+check('task1 thread exists', $a1html !== '' && str_contains($a1html, 'id="task-title-' . $tid1 . '"'));
+check('task1 header title', str_contains($a1html, '<h2 id="task-title-' . $tid1 . '">Hallo Buddy</h2>'));
+check('task1 shows done badge', str_contains($a1html, 'badge st-done') && str_contains($a1html, 'Erledigt'));
+check('task1 header last writer and time', str_contains($a1html, 'Zuletzt: Buddy · ') && str_contains($a1html, 'Projekt: website'));
+check('task1 closed hint', str_contains($a1html, 'reply-hint is-closed') && str_contains($a1html, 'öffnet die Aufgabe wieder auf „Offen“'));
+check('task1 result not duplicated as box', !str_contains($a1html, 'class="result"') && !str_contains($a1html, 'Ergebnis:'));
+check('task1 finish result appears once as bubble', substr_count($a1html, 'Team steht.') === 1 && preg_match('/<li class="chat-turn left tone-\d+ group-start latest">.*?<p class="chat-text">Team steht\.<\/p>/su', $a1html) === 1);
+check('task1 finish message quotes previous answer', str_contains($a1html, 'chat-quote-label">Nachricht #' . (int)$a1['message']['id'] . ' von Buffy<'));
+check('task1 has one chat', substr_count($a1html, '<ol class="chat"') === 1);
+check('task1 chat messages', strlen($a1html) > 0 && str_contains($a1html, 'Hallo Buddy, wie weit ist das Team?') && str_contains($a1html, 'Das Team steht, wir können starten.'));
+check('task1 has Frage tag', str_contains($a1html, 'chat-tag-q">Frage<'));
+check('task1 has Beantwortet tag', str_contains($a1html, 'chat-tag-ok">Beantwortet<'));
+check('task1 has Antwort auf Frage tag', str_contains($a1html, 'chat-tag-a">Antwort auf Frage<'));
+check('task1 quote points to question', str_contains($a1html, 'chat-quote-label">Frage #' . $q1id . ' von Buddy<'));
+check('task1 quote shows question text', str_contains($a1html, 'chat-quote-text">Hallo Buddy, wie weit ist das Team?<'));
+check('task1 has names and times', str_contains($a1html, 'chat-name">Buddy<') && str_contains($a1html, 'chat-name">Buffy<') && preg_match('/\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/', $a1html) === 1);
+check('task1 latest marker', str_contains($a1html, 'Neuester Stand'));
+check('task1 question left bubble', preg_match('/chat-turn left tone-\d+ group-start[^"]*">\s*<span class="chat-avatar"[^>]*>B<\/span>\s*<div class="chat-stack">\s*<div class="chat-meta">\s*<span class="chat-name">Buddy<\/span><span class="chat-tag chat-tag-q">Frage<\/span>/u', $a1html) === 1);
+check('task1 answer right bubble', preg_match('/chat-turn right tone-\d+ group-start[^"]*">\s*<div class="chat-stack">.*?<span class="chat-name">Buffy<\/span><span class="chat-tag chat-tag-a">Antwort auf Frage<\/span>/su', $a1html) === 1);
+check('task1 no fake second card', substr_count($html, 'Hallo Buddy</h2>') === 1);
+
+// Task 2: old messages without reply_to, link and code rendering.
+$a2html = article($html, $tid2);
+check('task2 open card', $a2html !== '' && str_contains($a2html, 'badge st-open') && str_contains($a2html, 'Offen'));
+check('task2 open hint', str_contains($a2html, 'class="reply-hint"') && str_contains($a2html, 'Offen für Antworten'));
+check('task2 old messages visible', str_contains($a2html, 'Alte Nachricht ohne Bezug') && str_contains($a2html, 'Alte Antwort ohne Bezug'));
+check('task2 has no quote and no tags', !str_contains($a2html, 'chat-quote') && !str_contains($a2html, 'chat-tag'));
+check('task2 link rendered safely', str_contains($a2html, '<a href="https://example.com/doku" rel="noopener noreferrer" target="_blank">https://example.com/doku</a>.'));
+check('task2 code rendered', str_contains($a2html, '<code>demo.php</code>'));
+check('task2 no script from code view', !str_contains($a2html, '<script'));
+
+// Task 3: cancelled, escaping, broken and cross-task references, long question excerpt.
+$a3html = article($html, $tid3);
+check('task3 cancelled card', $a3html !== '' && str_contains($a3html, 'badge st-cancelled') && str_contains($a3html, 'Storniert'));
+check('task3 closed hint', str_contains($a3html, 'reply-hint is-closed'));
+check('task3 question marked and answered', str_contains($a3html, 'chat-tag-q">Frage<') && str_contains($a3html, 'chat-tag-ok">Beantwortet<'));
+check('task3 answer tag', str_contains($a3html, 'chat-tag-a">Antwort auf Frage<'));
+check('task3 xss escaped', str_contains($a3html, '&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt; &amp; &quot;zitat&quot;') && !str_contains($a3html, '<script>alert'));
+check('task3 long question escaped and truncated in quote', str_contains($a3html, 'Sehr lange Frage') && str_contains($a3html, 'chat-quote-text">Sehr lange Frage') && str_contains($a3html, '…</span>') && !str_contains($a3html, '<b>Ende</b>') && str_contains($a3html, '&lt;b&gt;Ende&lt;/b&gt;'));
+check('task3 broken reference', str_contains($a3html, 'chat-quote-label">Nachricht #999999<') && str_contains($a3html, 'chat-tag-a">Antwort<'));
+check('task3 cross-task reference has no leaked text', str_contains($a3html, 'chat-quote-label">Nachricht #' . $q1id . '<') && substr_count($a3html, 'Hallo Buddy, wie weit ist das Team?') === 0);
+check('task3 broken/cross refs have no quote text in their bubbles', substr_count(quoteTexts($a3html), 'chat-quote-text') === 1);
+
+// Task 4: reopened open task with kept result.
+$a4html = article($html, $tid4);
+check('task4 open without duplicate result box', $a4html !== '' && str_contains($a4html, 'badge st-open') && !str_contains($a4html, 'class="result"') && !str_contains($a4html, 'Letztes Ergebnis:') && str_contains($a4html, '<p class="chat-text">Alt.</p>'));
+check('task4 open hint', str_contains($a4html, 'class="reply-hint"'));
+check('task4 reply linked to old message', str_contains($a4html, 'chat-tag-a">Antwort<') && str_contains($a4html, 'chat-quote-label">Nachricht #' . (int)$aid4['message']['id'] . ' von Buddy<'));
+
+// Task 5: failed. Task 6: claimed with lease and empty state.
+$a5html = article($html, $tid5);
+check('task5 failed card', $a5html !== '' && str_contains($a5html, 'badge st-failed') && str_contains($a5html, 'Fehlgeschlagen') && str_contains($a5html, 'reply-hint is-closed'));
+check('task5 legacy failed result box still shown', str_contains($a5html, 'class="result"') && str_contains($a5html, 'Ergebnis:') && str_contains($a5html, 'Ging schief.'));
+$a6html = article($html, $tid6);
+check('task6 claimed card', $a6html !== '' && str_contains($a6html, 'badge st-claimed') && str_contains($a6html, 'In Arbeit') && str_contains($a6html, 'Sperre bis: 2030-01-01 00:00:00'));
+check('task6 empty thread state', str_contains($a6html, 'Noch keine Nachrichten') && !str_contains($a6html, '<ol class="chat"'));
+
+// Display name form.
+check('agents form prefilled', str_contains($html, 'name="display_name[web]" value="Buffy"') && str_contains($html, 'name="display_name[lokal]" value="Buddy"'));
+
+// --- filters ----------------------------------------------------------------
+$onlyDone = req('GET', $base . '?status=done', null, $jarAnon);
+check('filter status=done', $onlyDone['status'] === 200 && str_contains($onlyDone['body'], 'Hallo Buddy</h2>') && !str_contains($onlyDone['body'], 'Alte Aufgabe</h2>') && str_contains($onlyDone['body'], 'selected>Erledigt'));
+check('filter summary', str_contains($onlyDone['body'], '1 Unterhaltung<'));
+check('filter reset link', str_contains($onlyDone['body'], 'href="uebersicht.php"') && str_contains($onlyDone['body'], 'Zurücksetzen'));
+$onlyCancelled = req('GET', $base . '?status=cancelled', null, $jarAnon);
+check('filter status=cancelled', str_contains($onlyCancelled['body'], 'Kaputte Referenz</h2>') && !str_contains($onlyCancelled['body'], 'Hallo Buddy</h2>'));
+$websiteId = (int)$pdo->query("SELECT id FROM projects WHERE name = 'website'")->fetchColumn();
+$onlyProject = req('GET', $base . '?project=' . $websiteId, null, $jarAnon);
+check('filter project', str_contains($onlyProject['body'], 'Hallo Buddy</h2>') && !str_contains($onlyProject['body'], 'Fehlgeschlagen</h2>') && str_contains($onlyProject['body'], '4 Unterhaltungen'));
+$none = req('GET', $base . '?status=failed&project=' . $websiteId, null, $jarAnon);
+check('filter without hits', str_contains($none['body'], 'Keine Unterhaltungen für diesen Filter') && str_contains($none['body'], 'alle anzeigen'));
+check('filter without hits has no workspace', !str_contains($none['body'], 'class="workspace"'));
+$invalidFilter = req('GET', $base . '?project=9999&status=bogus', null, $jarAnon);
+check('invalid filters ignored', str_contains($invalidFilter['body'], '6 Unterhaltungen'));
+check('filter values selected', str_contains(req('GET', $base . '?project=' . $websiteId . '&status=done', null, $jarAnon)['body'], 'value="' . $websiteId . '" selected'));
+
+// --- unread marker (session based) -------------------------------------------
+tool('add_message', ['task_id' => $tid3, 'text' => 'Noch eine Nachricht für den Neu-Marker.'], 'web');
+$second = req('GET', $base, null, $jarAnon);
+$c3new = conv($second['body'], $tid3);
+check('unread marker appears after new message', preg_match('/class="conv[^"]* unread/', $c3new) === 1 && str_contains($c3new, '<span class="conv-new">Neu</span>'));
+check('unread preview shows newest message', str_contains($c3new, 'Noch eine Nachricht für den Neu-Marker.'));
+check('other tasks not marked unread', !str_contains(conv($second['body'], $tid1), 'conv-new'));
+$third = req('GET', $base, null, $jarAnon);
+check('unread marker stays until opened', str_contains(conv($third['body'], $tid3), 'conv-new'));
+$opened = req('GET', $base . '?open=' . $tid3, null, $jarAnon);
+check('unread marker clears when opened', $opened['status'] === 200 && !str_contains(conv($opened['body'], $tid3), 'conv-new') && !str_contains($opened['body'], 'class="conv-new"'));
+$fourth = req('GET', $base, null, $jarAnon);
+check('opened thread stays read', !str_contains(conv($fourth['body'], $tid3), 'conv-new'));
+$badOpen = req('GET', $base . '?open=999999', null, $jarAnon);
+check('invalid open id ignored', $badOpen['status'] === 200 && str_contains($badOpen['body'], '6 Unterhaltungen'));
+
+// --- save_agents CSRF and save ----------------------------------------------
+$noCsrf = req('POST', $base, ['action' => 'save_agents', 'csrf' => 'falsch', 'display_name' => ['web' => 'Neu']], $jarAnon);
+check('save_agents wrong csrf is 400', $noCsrf['status'] === 400);
+$tooLong = req('POST', $base, ['action' => 'save_agents', 'csrf' => $pageCsrf, 'display_name' => ['web' => str_repeat('x', 101), 'lokal' => 'Buddy']], $jarAnon);
+check('save_agents too long is 400', $tooLong['status'] === 400 && str_contains($tooLong['body'], 'zu lang'));
+$save = req('POST', $base, ['action' => 'save_agents', 'csrf' => $pageCsrf, 'display_name' => ['web' => 'Buffy Neu', 'lokal' => '']], $jarAnon);
+check('save_agents redirects', $save['status'] === 303 && stripos($save['headers'], 'Location: uebersicht.php?saved=agents') !== false);
+$saved = req('GET', $base . '?saved=agents', null, $jarAnon);
+check('saved note and values', str_contains($saved['body'], 'Namen gespeichert.') && str_contains($saved['body'], 'name="display_name[web]" value="Buffy Neu"') && str_contains($saved['body'], 'name="display_name[lokal]" value=""'));
+// Old messages keep their stored name; new message gets new display name.
+tool('add_message', ['task_id' => $tid2, 'text' => 'Nachricht mit neuem Namen'], 'web');
+$after = req('GET', $base, null, $jarAnon);
+check('old names stay, new name appears', str_contains(article($after['body'], $tid1), 'chat-name">Buffy<') && str_contains(article($after['body'], $tid2), 'chat-name">Buffy Neu<'));
+
+// --- logout -----------------------------------------------------------------
+$logout = req('POST', $base, ['action' => 'logout', 'csrf' => $pageCsrf], $jarAnon);
+check('logout redirects', $logout['status'] === 303);
+$afterLogout = req('GET', $base, null, $jarAnon);
+check('after logout login page', str_contains($afterLogout['body'], 'name="password"') && !str_contains($afterLogout['body'], 'class="conv-list"'));
+
+echo "UI tests: {$passed} passed, {$failed} failed\n";
+exit($failed === 0 ? 0 : 1);
