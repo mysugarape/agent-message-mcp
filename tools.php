@@ -317,14 +317,21 @@ function tool_get_task(PDO $pdo, array $config, array $client, array $args): arr
         $task = load_task($pdo, $taskId);
     }
 
-    $st = $pdo->prepare('SELECT id, agent, text, created_at FROM messages WHERE task_id = ? ORDER BY id ASC');
+    $st = $pdo->prepare('SELECT id, agent, text, is_question, reply_to, created_at FROM messages WHERE task_id = ? ORDER BY id ASC');
     $st->execute([$taskId]);
-    $messages = array_map(static fn(array $m): array => [
-        'id' => (int)$m['id'],
-        'agent' => $m['agent'],
-        'text' => $m['text'],
-        'created_at' => $m['created_at'],
-    ], $st->fetchAll());
+    $rows = $st->fetchAll();
+
+    // Nachrichten, auf die geantwortet wurde (fuer answered).
+    $answeredIds = [];
+    foreach ($rows as $m) {
+        if ($m['reply_to'] !== null) {
+            $answeredIds[(int)$m['reply_to']] = true;
+        }
+    }
+    $messages = [];
+    foreach ($rows as $m) {
+        $messages[] = out_message($m, isset($answeredIds[(int)$m['id']]));
+    }
 
     // Lesestand für dieses Token setzen: alles bis zur neuesten Nachricht gilt als gelesen.
     $lastMessageId = $messages === [] ? 0 : (int)$messages[count($messages) - 1]['id'];
@@ -395,9 +402,13 @@ function tool_add_message(PDO $pdo, array $config, array $client, array $args): 
     $text = arg_text($args, 'text', true, (int)$config['max_text_length']);
     $isQuestion = arg_bool($args, 'is_question', false) ?? false;
     $claimId = arg_str($args, 'claim_id', false, 64);
+    $replyTo = arg_int($args, 'reply_to', false);
 
     if ($isQuestion && $claimId === null) {
         throw new ToolError('Missing parameter: claim_id (required for is_question)');
+    }
+    if ($replyTo !== null && $replyTo <= 0) {
+        throw new ToolError('Parameter reply_to must be a positive message id');
     }
 
     expire_leases($pdo, $config);
@@ -406,13 +417,10 @@ function tool_add_message(PDO $pdo, array $config, array $client, array $args): 
     if ($task === null) {
         throw new ToolError("Unknown task: {$taskId}");
     }
-    if (in_array($task['status'], ['done', 'failed', 'cancelled'], true)) {
-        throw new ToolError("Task {$taskId} is already finished ({$task['status']}). Create a new task instead.");
-    }
 
-    // Mit claim_id gilt die Nachricht der eigenen Übernahme. Ohne claim_id
-    // bleibt eine fremde Übernahme unberührt (keine Sperre, kein Statuswechsel
-    // außer der Antwort auf eine Rückfrage).
+    // Mit claim_id gilt die Nachricht der eigenen Uebernahme. Ohne claim_id
+    // bleibt eine fremde Uebernahme unberuehrt (keine Sperre, kein Statuswechsel
+    // ausser der Antwort auf eine Rueckfrage oder der Wiedereroeffnung).
     if ($claimId !== null) {
         if ($task['status'] !== 'claimed') {
             throw new ToolError("Task is not claimed (status: {$task['status']})");
@@ -422,13 +430,22 @@ function tool_add_message(PDO $pdo, array $config, array $client, array $args): 
         }
     }
 
+    // reply_to muss auf eine Nachricht derselben Aufgabe zeigen.
+    if ($replyTo !== null) {
+        $st = $pdo->prepare('SELECT id FROM messages WHERE id = ? AND task_id = ?');
+        $st->execute([$replyTo, $taskId]);
+        if ($st->fetchColumn() === false) {
+            throw new ToolError("Unknown message for task {$taskId}: {$replyTo}");
+        }
+    }
+
     // Absender: Anzeigename von der Ansichtsseite, sonst der Token-Name.
     $sender = resolve_agent_name($pdo, (string)$client['name']);
 
     $pdo->beginTransaction();
     try {
-        $pdo->prepare('INSERT INTO messages (task_id, agent, text) VALUES (?, ?, ?)')
-            ->execute([$taskId, $sender, $text]);
+        $pdo->prepare('INSERT INTO messages (task_id, agent, text, is_question, reply_to) VALUES (?, ?, ?, ?, ?)')
+            ->execute([$taskId, $sender, $text, $isQuestion ? 1 : 0, $replyTo]);
         $messageId = (int)$pdo->lastInsertId();
 
         if ($claimId !== null) {
@@ -440,6 +457,12 @@ function tool_add_message(PDO $pdo, array $config, array $client, array $args): 
                 // Jede Nachricht zur eigenen Übernahme verlängert die Sperre.
                 extend_lease($pdo, $config, $taskId);
             }
+        } elseif (in_array($task['status'], ['done', 'failed', 'cancelled'], true)) {
+            // Geschlossene Aufgabe: die Antwort bleibt im Thread und die
+            // Aufgabe geht wieder auf "open" (wie ein Ticket). Die Versuche
+            // beginnen neu, damit die Aufgabe wieder übernommen werden kann.
+            $pdo->prepare("UPDATE tasks SET status = 'open', claim_id = NULL, lease_until = NULL, attempts = 0 WHERE id = ?")
+                ->execute([$taskId]);
         } elseif ($task['status'] === 'question') {
             // Antwort auf eine Rückfrage öffnet die Aufgabe wieder. Sind alle
             // Versuche verbraucht, kann sie niemand mehr übernehmen -> failed.
@@ -461,19 +484,14 @@ function tool_add_message(PDO $pdo, array $config, array $client, array $args): 
         throw $e;
     }
 
-    $message = $pdo->prepare('SELECT id, agent, text, created_at FROM messages WHERE id = ?');
+    $message = $pdo->prepare('SELECT id, agent, text, is_question, reply_to, created_at FROM messages WHERE id = ?');
     $message->execute([$messageId]);
     $row = $message->fetch();
 
     $task = load_task($pdo, $taskId);
 
     return [
-        'message' => [
-            'id' => (int)$row['id'],
-            'agent' => $row['agent'],
-            'text' => $row['text'],
-            'created_at' => $row['created_at'],
-        ],
+        'message' => out_message($row, false),
         'task' => out_task($task, $task['project_name'], true),
     ];
 }
@@ -637,6 +655,19 @@ function out_project(array $p): array
         'name' => $p['name'],
         'description' => $p['description'],
         'created_at' => $p['created_at'],
+    ];
+}
+
+function out_message(array $m, bool $answered = false): array
+{
+    return [
+        'id' => (int)$m['id'],
+        'agent' => $m['agent'],
+        'text' => $m['text'],
+        'is_question' => !empty($m['is_question']),
+        'reply_to' => $m['reply_to'] === null ? null : (int)$m['reply_to'],
+        'answered' => $answered,
+        'created_at' => $m['created_at'],
     ];
 }
 
