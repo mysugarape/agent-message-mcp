@@ -517,8 +517,39 @@ function tool_finish_task(PDO $pdo, array $config, array $client, array $args): 
     }
 
     $status = $ok ? 'done' : 'failed';
-    $pdo->prepare("UPDATE tasks SET status = ?, result = ?, claim_id = NULL, lease_until = NULL WHERE id = ? AND claim_id = ?")
-        ->execute([$status, $result, $taskId, $claimId]);
+    $sender = resolve_agent_name($pdo, (string)$client['name']);
+
+    $pdo->beginTransaction();
+    try {
+        $finish = $pdo->prepare("UPDATE tasks SET status = ?, result = ?, claim_id = NULL, lease_until = NULL WHERE id = ? AND claim_id = ?");
+        $finish->execute([$status, $result, $taskId, $claimId]);
+        if ($finish->rowCount() !== 1) {
+            throw new ToolError('Task changed in the meantime. Reload and try again.');
+        }
+
+        // Das Ergebnis erscheint zusaetzlich als normale Nachricht im Thread,
+        // damit die Antwort als Sprechblase im Verlauf steht. Hat der Agent
+        // denselben Text direkt davor schon geschrieben (add_message), bleibt
+        // es bei dieser einen Nachricht.
+        $last = $pdo->prepare('SELECT id, agent, text FROM messages WHERE task_id = ? ORDER BY id DESC LIMIT 1');
+        $last->execute([$taskId]);
+        $lastMsg = $last->fetch();
+        $alreadyPosted = $lastMsg !== false
+            && trim((string)$lastMsg['agent']) === $sender
+            && trim((string)$lastMsg['text']) === trim($result);
+        if (!$alreadyPosted) {
+            $replyTo = $lastMsg !== false ? (int)$lastMsg['id'] : null;
+            $pdo->prepare('INSERT INTO messages (task_id, agent, text, is_question, reply_to) VALUES (?, ?, ?, 0, ?)')
+                ->execute([$taskId, $sender, $result, $replyTo]);
+        }
+
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
+    }
 
     $task = load_task($pdo, $taskId);
     return ['task' => out_task($task, $task['project_name'], true)];

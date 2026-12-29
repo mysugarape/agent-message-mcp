@@ -184,7 +184,7 @@ function tool_catalogue(): array
         ],
         [
             'name' => 'finish_task',
-            'description' => 'Finish your claimed task with ok=true (done) or ok=false (failed). Needs the claim_id of your own claim.',
+            'description' => 'Finish your claimed task with ok=true (done) or ok=false (failed). Needs the claim_id of your own claim. The result text is also added to the thread as a message from you (reply_to on the last message), so the answer shows up in the conversation. If you already posted the same text with add_message, it is not added a second time.',
             'inputSchema' => [
                 'type' => 'object',
                 'properties' => [
