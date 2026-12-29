@@ -23,6 +23,7 @@ CREATE TABLE tasks (
     waiting_since DATETIME NULL,
     waiting_for  VARCHAR(100) NULL,
     waiting_by   VARCHAR(100) NULL,
+    archived_at  DATETIME NULL,
     attempts     TINYINT UNSIGNED NOT NULL DEFAULT 0,
     created_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -31,6 +32,7 @@ CREATE TABLE tasks (
     KEY idx_tasks_status (status),
     KEY idx_tasks_project (project_id),
     KEY idx_tasks_lease (lease_until),
+    KEY idx_tasks_archived (archived_at),
     CONSTRAINT fk_tasks_project FOREIGN KEY (project_id) REFERENCES projects (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

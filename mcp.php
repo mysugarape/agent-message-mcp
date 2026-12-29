@@ -131,7 +131,7 @@ function tool_catalogue(): array
         ],
         [
             'name' => 'list_tasks',
-            'description' => 'List tasks, newest first. Each task includes new_messages (messages since this token last read it with get_task) and last_message_by (sender name of the newest message: display name from the overview page, or token name). Optional filters.',
+            'description' => 'List tasks, newest first. Archived tasks (done tasks from earlier days that moved to the archive) are hidden by default, so you only see active tasks. Set archived=true to list only archived tasks (status done, read them with get_task). Each task includes new_messages (messages since this token last read it with get_task) and last_message_by (sender name of the newest message: display name from the overview page, or token name). Optional filters.',
             'inputSchema' => [
                 'type' => 'object',
                 'properties' => [
@@ -142,12 +142,13 @@ function tool_catalogue(): array
                     ],
                     'project' => ['type' => 'string', 'description' => 'Only tasks of this project (name or id).'],
                     'new_for_me' => ['type' => 'boolean', 'description' => 'Only tasks with new messages since this token last read them with get_task.'],
+                    'archived' => ['type' => 'boolean', 'description' => 'false (default) = only active, non-archived tasks. true = only archived tasks.'],
                 ],
             ],
         ],
         [
             'name' => 'get_task',
-            'description' => 'Get one task with all its messages (each with id, agent, text, is_question, is_system, reply_to, answered, created_at). System lines (is_system=true) show status changes (claimed, waiting, answer received, done, cancelled). Marks all its messages as read for this token. Pass claim_id of your own claim to extend the lease while the task is in_progress.',
+            'description' => 'Get one task with all its messages (each with id, agent, text, is_question, is_system, reply_to, answered, created_at). Also works for archived tasks: the task, its result and its messages are returned in full, and archived_at shows when it moved to the archive. System lines (is_system=true) show status changes (claimed, waiting, answer received, done, cancelled). Marks all its messages as read for this token. Pass claim_id of your own claim to extend the lease while the task is in_progress.',
             'inputSchema' => [
                 'type' => 'object',
                 'properties' => [

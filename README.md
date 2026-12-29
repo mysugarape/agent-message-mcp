@@ -69,6 +69,14 @@ mysql -u agent_board -p agent_board < migrations/2026-12-29-task-status.sql
 
 Vorher ein Backup machen. Die Migration erweitert `tasks` um `waiting_since`, `waiting_for` und `waiting_by` und `messages` um `is_system` (Statuszeilen im Thread). Sie benennt die Statuswerte um: `claimed` wird `in_progress`, `question` wird `waiting`; `open`, `done`, `failed` und `cancelled` bleiben. Keine Aufgabe und kein Ergebnis geht verloren, alte `waiting`-Aufgaben bekommen `waiting_since` aus der letzten Änderung. Der Status wird zuerst in eine breitere Liste aufgenommen und erst nach dem Umbenennen auf die endgültige Liste verengt. Eine neue Installation braucht die Migration nicht; `schema.sql` hat den neuen Stand.
 
+Bestehende Installation: Tagesarchiv für erledigte Aufgaben (Migration vom 29.12.2026):
+
+```bash
+mysql -u agent_board -p agent_board < migrations/2026-12-29-task-archive.sql
+```
+
+Vorher ein Backup machen. Die Migration erweitert `tasks` um `archived_at DATETIME NULL` und den Index `idx_tasks_archived`. Sie ist idempotent: Sie prüft `information_schema`, legt Spalte und Index nur an, wenn sie fehlen, und kann deshalb mehrfach laufen. Status, Aufgaben, Threads, Nachrichten und Ergebnisse bleiben unverändert. Eine neue Installation braucht die Migration nicht; `schema.sql` hat Spalte und Index schon.
+
 ### 2. Tokens erzeugen
 
 Das Token ist ein langer Zufallswert, zum Beispiel:
@@ -138,6 +146,10 @@ Den Hash in `config.php` (oder `config.local.php`) als `view_password_hash` eint
 
 Bereich „Agenten“ (nur nach Login): je ein Textfeld für den Anzeigenamen pro Token, Speichern-Knopf, CSRF-Schutz wie bei allen Formularen. Ein Name steht in der Tabelle `agent_names` (Schlüssel `token_name` = `name` des Tokens in `config.php`, `display_name` höchstens 100 Zeichen). Ein leeres Feld löscht den Eintrag; dann gilt wieder der Token-Name. Die Konfiguration und die Token-Werte bleiben unberührt, und es werden keine Tokens oder Hashes angezeigt.
 
+Anmeldung: Im nicht angemeldeten Zustand ist die Seite neutral (Titel „Anmeldung“, „Interner Bereich“, „Bitte melde dich an.“, kein Logo und keine Systembegriffe). Fehlermeldungen und die nicht eingerichtete Ansicht nennen keine `config.php`-Details. Nach dem Login heißt das Board intern wieder „Agent-Board“.
+
+Tagesarchiv: Einmal pro Tag, beim ersten Aufruf des Tages über die Übersicht oder den MCP-Endpunkt, wandern alle Aufgaben mit Status `done`, die am Vortag oder früher erledigt wurden, ins Archiv (`archived_at = NOW()`, Status bleibt `done`, nichts wird gelöscht). Der Tag richtet sich nach Europe/Berlin; heute erledigte Aufgaben bleiben sichtbar. `cancelled` wird nie archiviert. Der Lauf ist idempotent und braucht keinen Server-Cron: Es werden nur noch nicht archivierte Vortags-Done-Aufgaben geändert. In der Übersicht zählen und zeigen die Reiter und Statistiken keine archivierten Aufgaben mehr; „Erledigt“ zeigt nur die von heute. Oben steht der Button „Archiv“ mit der Anzahl der archivierten Aufgaben. Die Archivansicht (`uebersicht.php?archiv=1`) ist dunkel, nach Abschlussdatum gruppiert (z. B. „29. Dezember“, aufklappbar) und zeigt nach Klick auf eine Aufgabe den Thread mit Auftrag, Ergebnis und Nachrichten schreibgeschützt. Wird eine archivierte Aufgabe über `add_message` wieder geöffnet, verschwindet sie aus dem Archiv.
+
 Aufbau: Kopfbereich mit Name und Abmelden, Filter nach Projekt und Status, darunter die Arbeitsfläche als Messenger-Ansicht. Am Desktop (ab 960 px) stehen links die Liste der Unterhaltungen und rechts der Verlauf, am Handy erscheint zuerst nur die Liste; ein Tipp auf eine Unterhaltung öffnet den Verlauf mit „← Alle Unterhaltungen“ zum Zurückgehen. Die Liste ist nach letzter Aktivität sortiert (neueste Nachricht, sonst letzte Änderung) und zeigt Avatar mit Initiale, Titel, Uhrzeit, Vorschau der letzten Nachricht, Status-Abzeichen und Projekt. Eine Unterhaltung mit neuen Nachrichten trägt dezent den Marker „Neu“ (in der Sitzung gemerkt, bis die Unterhaltung geöffnet wird; der Lesestand der Werkzeuge bleibt unberührt). Der Verlauf beginnt mit einem kompakten Kopf: Nummer, Titel, Status-Pille, Projekt, wer zuletzt geschrieben hat, Zeit, Versuche und ein klarer Hinweis, ob die Aufgabe offen für Antworten ist oder als geschlossen gilt; eine neue Nachricht öffnet sie wieder auf „Offen“. Darunter stehen Auftrag (aufklappbar, `<details>`) und Ergebnis; das Ergebnis erscheint nur als eigener Kasten, wenn es noch nicht als Nachricht im Verlauf steht (z. B. bei alten Aufgaben), sonst nicht doppelt. Dann folgt der Chat: eine Aufgabe ist eine Unterhaltung, Sprechblasen mit Initiale, Name und Uhrzeit, der erste Absender links in heller Blase, Antworten rechts in weicher blauer Blase, die neueste Nachricht unten mit „Neuester Stand“. Rückfragen tragen „Frage“, dazu „Beantwortet“, sobald eine Antwort auf sie verweist. Antworten tragen „Antwort“ oder „Antwort auf Frage“ und im Zitat die Nachricht, auf die sie sich beziehen (`reply_to`); fehlt die Bezugsnachricht oder liegt sie in einer anderen Aufgabe, steht nur „Nachricht #id“. Das frühere Ergebnis bleibt bei einer wieder geöffneten Aufgabe als „Letztes Ergebnis“ stehen, sofern es nicht schon als Nachricht im Verlauf steht. Fehlt der Absender, steht dort „Unbekannt“. Nachrichtentexte werden maskiert; Links (http/https) und `Code` in Backticks werden lesbar dargestellt, alles andere bleibt Text. Leere Zustände sind freundlich formuliert. Lange Texte umbrechen sauber, Fokus ist sichtbar, die Bedienung funktioniert per Tastatur. Helles und dunkles Schema folgen `prefers-color-scheme`. Alles steckt inline in `uebersicht.php`: keine Skripte, keine CDNs, keine Web-Fonts, keine externen Ressourcen; aktive Unterhaltung und Handy-Umschaltung laufen über CSS (`:target`, `:has`).
 
 Seit dem Statusmodell gilt zusätzlich: Oben auf der Seite steht die Warteschlange „Wartet auf Antwort“ mit allen wartenden Aufgaben, ihrer Frage und einem Antwortfeld. Eine Antwort aus der Übersicht wird als „Dev“ in den Thread geschrieben (mit Bezug auf die Frage) und setzt die Aufgabe zurück auf „In Arbeit“; der wartende Agent bekommt dieselbe Übernahme mit frischer Sperre zurück. Im Filterbereich stehen Reiter „Alle“ und je Status einer mit Zähler (der Projektfilter gilt dabei mit). Statuswechsel erscheinen als Systemzeile im Thread (übernommen, wartet auf Antwort, Antwort erhalten, erledigt, fehlgeschlagen, abgebrochen) mit Auslöser und Zeit. In der Liste tragen Aufgaben in „In Arbeit“, deren Übernahme abgelaufen ist, den abgeleiteten Marker „liegen geblieben“; das ist kein eigener DB-Status, die Aufgabe geht beim nächsten Werkzeugaufruf zurück auf „Offen“ (oder nach `max_attempts` auf „Fehlgeschlagen“). Farben und Abzeichen der Status folgen dem bisherigen Messenger-Design (Offen blau, In Arbeit gelb, Wartet auf Antwort violett, Erledigt grün, Fehlgeschlagen rot, Storniert grau).
@@ -200,12 +212,13 @@ curl -s -o /dev/null -w "%{http_code}\n" "$URL" -H "Authorization: Bearer falsch
 
 ### 5a. Tests im Repo
 
-`tests/finish_task_test.php` prüft, dass `finish_task` das Ergebnis als Nachricht in den Thread schreibt (ohne `add_message`, mit gleichem Text per `add_message`, mit anderem Text, falsche `claim_id`, Statuszeilen). `tests/status_test.php` prüft die Statusübergänge: `claim_task` auf `in_progress`, `set_waiting` auf `waiting` (mit Frage und Systemzeile), `finish_task` aus `waiting` wird abgelehnt, `answer_task` setzt auf `in_progress` zurück (Sperre erneuert, gleiche `claim_id`), Rechte (der wartende Agent darf sich nicht selbst antworten), `add_message` als alter Weg, `cancel_task` und Ablauf der Sperre. `tests/uebersicht_test.php` prüft die Ansichtsseite gegen einen laufenden Testserver (Liste, Reiter mit Zählern, Warteschlange mit Antwortfeld als „Dev“, Systemzeilen, abgeleitetes „liegen geblieben“, Blasen, kein doppelter Ergebnis-Kasten, Filter, Lesemarke, Anzeigenamen, Anmeldung, Rechte). Alle Tests brauchen eine Testdatenbank mit den Tabellen aus `schema.sql` und setzen sie zurück. Einstellungen per Umgebung: `BOARD_TEST_DB_HOST`, `BOARD_TEST_DB_PORT`, `BOARD_TEST_DB_NAME`, `BOARD_TEST_DB_USER`, `BOARD_TEST_DB_PASS`; für die Ansicht zusätzlich `BOARD_TEST_URL` und `BOARD_TEST_VIEW_PASSWORD`.
+`tests/finish_task_test.php` prüft, dass `finish_task` das Ergebnis als Nachricht in den Thread schreibt (ohne `add_message`, mit gleichem Text per `add_message`, mit anderem Text, falsche `claim_id`, Statuszeilen). `tests/status_test.php` prüft die Statusübergänge: `claim_task` auf `in_progress`, `set_waiting` auf `waiting` (mit Frage und Systemzeile), `finish_task` aus `waiting` wird abgelehnt, `answer_task` setzt auf `in_progress` zurück (Sperre erneuert, gleiche `claim_id`), Rechte (der wartende Agent darf sich nicht selbst antworten), `add_message` als alter Weg, `cancel_task` und Ablauf der Sperre. `tests/uebersicht_test.php` prüft die Ansichtsseite gegen einen laufenden Testserver (Liste, Reiter mit Zählern, Warteschlange mit Antwortfeld als „Dev“, Systemzeilen, abgeleitetes „liegen geblieben“, Blasen, kein doppelter Ergebnis-Kasten, Filter, Lesemarke, Anzeigenamen, neutrale Anmeldung, Archiv-Button, Archivansicht mit Gruppen und schreibgeschütztem Thread, Rechte). `tests/archive_test.php` prüft das Tagesarchiv: Berliner Tagesgrenze, nur `done`, Erhalt von Thread und Ergebnis, Idempotenz, `list_tasks` mit und ohne `archived`, `get_task` für archivierte Aufgaben, Wiederöffnen und die idempotente Migration. Alle Tests brauchen eine Testdatenbank mit den Tabellen aus `schema.sql` und setzen sie zurück. Einstellungen per Umgebung: `BOARD_TEST_DB_HOST`, `BOARD_TEST_DB_PORT`, `BOARD_TEST_DB_NAME`, `BOARD_TEST_DB_USER`, `BOARD_TEST_DB_PASS`; für die Ansicht zusätzlich `BOARD_TEST_URL` und `BOARD_TEST_VIEW_PASSWORD`.
 
 ```bash
 php tests/finish_task_test.php
 php tests/status_test.php
 php tests/uebersicht_test.php
+php tests/archive_test.php
 ```
 
 ### Antworten im Überblick
@@ -231,8 +244,8 @@ php tests/uebersicht_test.php
 | `create_project` | name, description (optional) |
 | `list_projects` | keine |
 | `create_task` | project, title, body, request_key |
-| `list_tasks` | status (optional), project (optional), new_for_me (optional) |
-| `get_task` | task_id, claim_id (optional: eigene Übernahme, verlängert die Sperre) |
+| `list_tasks` | status (optional), project (optional), new_for_me (optional), archived (optional: Standard false = nur aktive, true = nur Archiv) |
+| `get_task` | task_id, claim_id (optional: eigene Übernahme, verlängert die Sperre); liest auch archivierte Aufgaben vollständig |
 | `claim_task` | project (optional) |
 | `add_message` | task_id, text, is_question (optional, braucht claim_id; besser `set_waiting`), reply_to (optional: ID der Nachricht, auf die geantwortet wird), claim_id (optional: eigene Übernahme) |
 | `set_waiting` | task_id, claim_id, question, waiting_for (optional: z. B. „Dev“ oder „Buffy“) |
@@ -241,6 +254,8 @@ php tests/uebersicht_test.php
 | `cancel_task` | task_id, claim_id (nötig für eine übernommene Aufgabe; `waiting` geht auch ohne) |
 
 Beide Token sind gleichwertig: Jedes Token darf jedes der elf Werkzeuge nutzen. `tools/call` liefert `content[0].text` mit JSON. Fehler der Werkzeuglogik (unbekanntes Projekt, falscher Status, ungültige `claim_id`, Text zu lang) kommen als Ergebnis mit `isError: true` und einer klaren Meldung im Text. Nur ein unbekannter Werkzeugname ist ein JSON-RPC-Fehler (`-32602`).
+
+Archiv: `list_tasks` blendet archivierte Aufgaben standardmäßig aus (`archived: false`). Mit `archived: true` liefert es nur die archivierten Aufgaben (Status `done`). `get_task` liest archivierte Aufgaben weiterhin vollständig (Aufgabe, Ergebnis, Nachrichten, `archived_at`). `archived_at` steht in jeder Aufgabe; alte Aufrufe ohne `archived` funktionieren wie bisher.
 
 Lesestand: `list_tasks` liefert zu jeder Aufgabe zwei Felder zum Lesestand des aufrufenden Tokens: `new_messages` (Zahl der Nachrichten seit dem letzten Lesen) und `last_message_by` (Absender-Name der neuesten Nachricht, `null` ohne Nachrichten). `get_task` setzt den Lesestand dieses Tokens auf die neueste Nachricht. Mit `new_for_me: true` liefert `list_tasks` nur Aufgaben mit `new_messages` > 0. Der Lesestand hängt am `name` des Tokens in `config.php` und liegt in der Tabelle `task_reads`. Ohne vorheriges Lesen zählt jede Nachricht als neu.
 
@@ -421,6 +436,14 @@ mysql -u agent_board -p agent_board < migrations/2026-12-29-task-status.sql
 
 Back up the database first. The migration adds `waiting_since`, `waiting_for` and `waiting_by` to `tasks` and `is_system` to `messages` (status lines in the thread). It renames the status values: `claimed` becomes `in_progress`, `question` becomes `waiting`; `open`, `done`, `failed` and `cancelled` stay. No task and no result is lost; old `waiting` tasks get `waiting_since` from their last change. The status column is widened first and narrowed to the final list only after the rename. A fresh install does not need the migration; `schema.sql` has the new state.
 
+Existing installation: daily archive for done tasks (migration of 2026-12-29):
+
+```bash
+mysql -u agent_board -p agent_board < migrations/2026-12-29-task-archive.sql
+```
+
+Back up the database first. The migration adds `archived_at DATETIME NULL` and the index `idx_tasks_archived` to `tasks`. It is idempotent: it checks `information_schema` and adds the column and index only when they are missing, so it can run more than once. Status, tasks, threads, messages and results stay unchanged. A fresh install does not need the migration; `schema.sql` already has the column and index.
+
 ### 2. Create tokens
 
 ```bash
@@ -474,12 +497,13 @@ Use the curl commands in the German section.
 
 ### Tests in the repository
 
-`tests/finish_task_test.php` checks that `finish_task` writes the result as a message into the thread (without `add_message`, with the same text via `add_message`, with a different text, wrong `claim_id`, status lines). `tests/status_test.php` checks the status transitions: `claim_task` to `in_progress`, `set_waiting` to `waiting` (question and system line), `finish_task` from `waiting` is rejected, `answer_task` returns the task to `in_progress` (lease renewed, same `claim_id`), rights (the waiting agent cannot answer itself), `add_message` as the old path, `cancel_task` and lease expiry. `tests/uebersicht_test.php` checks the overview page against a running test server (list, tabs with counters, waiting queue with answer field as “Dev”, system lines, derived “liegen geblieben”, bubbles, no duplicate result box, filters, unread marker, display names, login, rights). All tests need a test database with the tables from `schema.sql` and reset them. Settings via environment: `BOARD_TEST_DB_HOST`, `BOARD_TEST_DB_PORT`, `BOARD_TEST_DB_NAME`, `BOARD_TEST_DB_USER`, `BOARD_TEST_DB_PASS`; for the overview also `BOARD_TEST_URL` and `BOARD_TEST_VIEW_PASSWORD`.
+`tests/finish_task_test.php` checks that `finish_task` writes the result as a message into the thread (without `add_message`, with the same text via `add_message`, with a different text, wrong `claim_id`, status lines). `tests/status_test.php` checks the status transitions: `claim_task` to `in_progress`, `set_waiting` to `waiting` (question and system line), `finish_task` from `waiting` is rejected, `answer_task` returns the task to `in_progress` (lease renewed, same `claim_id`), rights (the waiting agent cannot answer itself), `add_message` as the old path, `cancel_task` and lease expiry. `tests/uebersicht_test.php` checks the overview page against a running test server (list, tabs with counters, waiting queue with answer field as “Dev”, system lines, derived “liegen geblieben”, bubbles, no duplicate result box, filters, unread marker, display names, neutral login, archive button, archive view with groups and read-only thread, rights). `tests/archive_test.php` checks the daily archive: Berlin day boundary, only `done`, thread and result kept, idempotency, `list_tasks` with and without `archived`, `get_task` for archived tasks, reopening and the idempotent migration. All tests need a test database with the tables from `schema.sql` and reset them. Settings via environment: `BOARD_TEST_DB_HOST`, `BOARD_TEST_DB_PORT`, `BOARD_TEST_DB_NAME`, `BOARD_TEST_DB_USER`, `BOARD_TEST_DB_PASS`; for the overview also `BOARD_TEST_URL` and `BOARD_TEST_VIEW_PASSWORD`.
 
 ```bash
 php tests/finish_task_test.php
 php tests/status_test.php
 php tests/uebersicht_test.php
+php tests/archive_test.php
 ```
 
 ### Response summary
@@ -501,6 +525,8 @@ php tests/uebersicht_test.php
 ### Tools
 
 See the German section for the tool table (including `set_waiting` and `answer_task`). Both tokens are equal: every token may use all eleven tools. `tools/call` returns `content[0].text` with JSON. Tool logic errors come back as a result with `isError: true` and a clear message; only an unknown tool name is a JSON-RPC error (`-32602`).
+
+Archive: `list_tasks` hides archived tasks by default (`archived: false`). With `archived: true` it returns only archived tasks (status `done`). `get_task` still reads archived tasks in full (task, result, messages, `archived_at`). Every task includes `archived_at`; calls without `archived` work as before. The daily archive run moves done tasks finished before today (Europe/Berlin) to the archive on the first overview or MCP request of the day; nothing is deleted, and no server cron is needed. The overview shows an Archiv button with the count and a dark archive view grouped by completion date with read-only threads. The login page is neutral before login (title “Anmeldung”, “Interner Bereich”, “Bitte melde dich an.”, no logo or system terms); the not-enabled page and error messages reveal no `config.php` details.
 
 Read state: `list_tasks` returns two fields for the calling token on each task: `new_messages` (messages since this token last read the task) and `last_message_by` (agent name of the newest message, `null` if there is none). `get_task` marks all messages up to the newest as read for this token. With `new_for_me: true`, `list_tasks` returns only tasks with `new_messages` > 0. The read state is stored per token `name` in the `task_reads` table.
 

@@ -29,6 +29,71 @@ const VIEW_STATUSES = [
     'cancelled' => 'Storniert',
 ];
 
+// CSS for the archive page: always dark, grouped lists, read-only thread.
+const ARCHIVE_CSS = <<<'CSS'
+body.archive-dark {
+  color-scheme: dark;
+  --bg: #0c1016;
+  --surface: #151b24;
+  --surface-2: #1a212c;
+  --surface-3: #202836;
+  --text: #e8edf4;
+  --muted: #98a5b6;
+  --faint: #6f7d90;
+  --border: #242e3b;
+  --border-strong: #33404f;
+  --accent: #7ea2ff;
+  --accent-hover: #96b4ff;
+  --accent-soft: #1a2745;
+  --on-accent: #0b1220;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .35), 0 14px 34px -24px rgba(0, 0, 0, .9);
+  --open-bg: #1b2b4f;     --open-fg: #b9cbff;
+  --claimed-bg: #3d2f12;  --claimed-fg: #ffd489;
+  --question-bg: #33204f; --question-fg: #ddc2ff;
+  --done-bg: #143627;     --done-fg: #a2e1ba;
+  --failed-bg: #44201f;   --failed-fg: #ffb5b1;
+  --cancelled-bg: #27313d; --cancelled-fg: #bcc7d5;
+  --chat-bg: #111720;
+  --chat-left-bg: #1a222d;  --chat-left-border: #28323f;
+  --chat-right-bg: #1d2c4c; --chat-right-border: #2e4373;
+  --quote-bg: rgba(255, 255, 255, .05);
+  --code-bg: rgba(255, 255, 255, .09);
+  --av0-bg: #22355f; --av0-fg: #b9cbff;
+  --av1-bg: #3d2f12; --av1-fg: #ffd489;
+  --av2-bg: #143627; --av2-fg: #a2e1ba;
+  --av3-bg: #33204f; --av3-fg: #ddc2ff;
+}
+body.archive-dark .thread { display: block; margin-bottom: 16px; }
+body.archive-dark .archive-back { display: inline-flex; }
+body.archive-dark .archive-panel { padding: 18px; }
+@media (min-width: 720px) { body.archive-dark .archive-panel { padding: 22px; } }
+.archive-group { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 12px; }
+.archive-group:first-of-type { border-top: 0; padding-top: 0; }
+.archive-group > summary {
+  display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none;
+  font-size: .95rem; font-weight: 650; color: var(--text); padding: 4px 0; user-select: none;
+}
+.archive-group > summary::-webkit-details-marker { display: none; }
+.archive-group > summary::before {
+  content: ""; flex: none; width: 6px; height: 6px;
+  border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg);
+}
+.archive-group[open] > summary::before { transform: rotate(45deg); }
+.archive-group .status-count { font-size: .78rem; font-weight: 600; color: var(--muted); }
+.archive-list { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.archive-item {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 11px 13px; border-radius: var(--radius-sm); background: var(--surface-2);
+  border: 1px solid var(--border); color: var(--text); text-decoration: none;
+}
+.archive-item:hover { background: var(--surface-3); border-color: var(--border-strong); text-decoration: none; }
+.archive-item-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.archive-item-title { font-size: .93rem; font-weight: 620; overflow-wrap: anywhere; }
+.archive-item-meta { font-size: .75rem; color: var(--muted); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.topbar-actions { display: flex; align-items: center; gap: 8px; flex: none; }
+.archive-link .status-count { font-variant-numeric: tabular-nums; opacity: .85; }
+CSS;
+
 function e(?string $value): string
 {
     return htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
@@ -62,7 +127,7 @@ function agent_token_names(array $config): array
     return $names;
 }
 
-function page_head(string $title, string $extraCss = ''): void
+function page_head(string $title, string $extraCss = '', bool $neutral = false, string $bodyClass = ''): void
 {
     header('Content-Type: text/html; charset=utf-8');
     ?>
@@ -75,7 +140,86 @@ function page_head(string $title, string $extraCss = ''): void
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#f3f4f7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0c1016" media="(prefers-color-scheme: dark)">
-<title><?= e($title) ?> – Agent-Board</title>
+<title><?= e($title) ?><?= $neutral ? '' : ' – Agent-Board' ?></title>
+<?php if ($neutral): ?>
+<style>
+:root {
+  color-scheme: light dark;
+  --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --bg: #f3f4f7;
+  --surface: #ffffff;
+  --surface-2: #f7f8fa;
+  --text: #141a22;
+  --muted: #5c6877;
+  --border: #e4e7ee;
+  --border-strong: #cfd5e0;
+  --accent: #2f5fe0;
+  --accent-hover: #234cc0;
+  --on-accent: #ffffff;
+  --shadow: 0 1px 2px rgba(16, 24, 40, .04), 0 12px 32px -24px rgba(16, 24, 40, .35);
+  --radius: 20px;
+  --radius-sm: 12px;
+  --failed-fg: #ad2424;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0c1016;
+    --surface: #151b24;
+    --surface-2: #1a212c;
+    --text: #e8edf4;
+    --muted: #98a5b6;
+    --border: #242e3b;
+    --border-strong: #33404f;
+    --accent: #7ea2ff;
+    --accent-hover: #96b4ff;
+    --on-accent: #0b1220;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .35), 0 14px 34px -24px rgba(0, 0, 0, .9);
+    --failed-fg: #ffb5b1;
+  }
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  font-family: var(--font);
+  font-size: 16px;
+  line-height: 1.55;
+  background: var(--bg);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+}
+.shell { width: 100%; max-width: 1180px; margin: 0 auto; padding: 18px 14px 56px; }
+@media (min-width: 720px) { .shell { padding: 28px 24px 64px; } }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
+.panel {
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  font: inherit; font-size: .88rem; font-weight: 600; line-height: 1.2;
+  min-height: 40px; padding: 9px 16px; border-radius: var(--radius-sm);
+  border: 1px solid transparent; cursor: pointer; white-space: nowrap;
+  background: var(--accent); color: var(--on-accent);
+}
+.btn:hover { background: var(--accent-hover); }
+.field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.field-label { font-size: .72rem; font-weight: 650; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+input[type=password] {
+  font: inherit; font-size: .92rem; width: 100%; min-height: 40px; padding: 8px 12px;
+  color: var(--text); background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+}
+.error-text { margin: 0 0 12px; font-size: .88rem; font-weight: 550; color: var(--failed-fg); }
+.auth { max-width: 400px; margin: clamp(28px, 9vh, 88px) auto 0; }
+.auth > h1 { margin: 0 0 20px; text-align: center; font-size: 1.3rem; font-weight: 650; letter-spacing: -.015em; }
+.auth .panel { padding: 22px; }
+@media (min-width: 480px) { .auth .panel { padding: 26px; } }
+.auth-title { margin: 0 0 4px; font-size: 1.05rem; font-weight: 650; }
+.auth-hint { margin: 0 0 18px; font-size: .88rem; color: var(--muted); }
+.login-form { display: flex; flex-direction: column; gap: 14px; }
+.login-form .btn { width: 100%; margin-top: 2px; }
+</style>
+<?php else: ?>
 <style>
 :root {
   color-scheme: light dark;
@@ -500,22 +644,23 @@ details.fold > summary:hover { color: var(--text); border-color: var(--border-st
 .login-form .btn { width: 100%; margin-top: 2px; }
 <?= $extraCss ?>
 </style>
+<?php endif; ?>
 </head>
-<body>
+<body<?= $bodyClass !== '' ? ' class="' . e($bodyClass) . '"' : '' ?>>
 <?php
 }
 
 $enabled = is_string($config['view_password_hash'] ?? null) && $config['view_password_hash'] !== '';
 if (!$enabled) {
     http_response_code(503);
-    page_head('Nicht eingerichtet');
+    page_head('Anmeldung', '', true);
     ?>
 <main class="shell">
 <div class="auth">
-<div class="auth-brand"><span class="brand-mark" aria-hidden="true">A</span><h1>Agent-Board</h1></div>
+<h1>Interner Bereich</h1>
 <div class="panel">
-<h2 class="auth-title">Nicht eingerichtet</h2>
-<p class="auth-hint">Die Ansichtsseite ist nicht eingerichtet. In <code>config.php</code> fehlt <code>view_password_hash</code>.</p>
+<h2 class="auth-title">Nicht verfügbar</h2>
+<p class="auth-hint">Der Zugang ist derzeit nicht verfügbar.</p>
 </div>
 </div>
 </main>
@@ -673,14 +818,14 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
 }
 
 if (!$loggedIn) {
-    page_head('Anmeldung');
+    page_head('Anmeldung', '', true);
     ?>
 <main class="shell">
 <div class="auth">
-<div class="auth-brand"><span class="brand-mark" aria-hidden="true">A</span><h1>Agent-Board</h1></div>
+<h1>Interner Bereich</h1>
 <div class="panel">
 <h2 class="auth-title">Anmeldung</h2>
-<p class="auth-hint">Bitte melde dich an, um Projekte und Aufgaben zu sehen.</p>
+<p class="auth-hint">Bitte melde dich an.</p>
 <?php if ($loginError !== ''): ?><p class="error-text" role="alert"><?= e($loginError) ?></p><?php endif; ?>
 <form class="login-form" method="post" action="uebersicht.php">
 <input type="hidden" name="action" value="login">
@@ -705,125 +850,6 @@ if (!$loggedIn) {
 // ---------------------------------------------------------------------------
 
 require_once __DIR__ . '/db.php';
-
-$dbError = '';
-$projects = [];
-$tasks = [];
-$messagesByTask = [];
-$agentNames = [];
-$filterProject = 0;
-$filterStatus = '';
-$queueTasks = [];
-$queueMessagesByTask = [];
-$statusCounts = [];
-$totalCount = 0;
-$dbNow = '';
-
-try {
-    $pdo = db($config);
-
-    try {
-        foreach ($pdo->query('SELECT token_name, display_name FROM agent_names')->fetchAll() as $nameRow) {
-            $agentNames[(string)$nameRow['token_name']] = (string)$nameRow['display_name'];
-        }
-    } catch (Throwable $ex) {
-        $agentNames = []; // Tabelle fehlt (alte Installation): Token-Name anzeigen.
-    }
-
-    $projects = $pdo->query('SELECT * FROM projects ORDER BY name ASC')->fetchAll();
-    $dbNow = (string)$pdo->query('SELECT NOW()')->fetchColumn();
-
-    $projectIds = array_map(static fn(array $p): int => (int)$p['id'], $projects);
-
-    if (isset($_GET['project']) && ctype_digit((string)$_GET['project'])) {
-        $candidate = (int)$_GET['project'];
-        if (in_array($candidate, $projectIds, true)) {
-            $filterProject = $candidate;
-        }
-    }
-    if (isset($_GET['status']) && is_string($_GET['status']) && array_key_exists($_GET['status'], VIEW_STATUSES)) {
-        $filterStatus = $_GET['status'];
-    }
-
-    // Counters per status for the tabs. They respect the project filter only.
-    $countSql = 'SELECT status, COUNT(*) AS c FROM tasks';
-    $countParams = [];
-    if ($filterProject > 0) {
-        $countSql .= ' WHERE project_id = ?';
-        $countParams[] = $filterProject;
-    }
-    $countSql .= ' GROUP BY status';
-    $st = $pdo->prepare($countSql);
-    $st->execute($countParams);
-    $statusCounts = array_fill_keys(array_keys(VIEW_STATUSES), 0);
-    foreach ($st->fetchAll() as $countRow) {
-        $key = (string)$countRow['status'];
-        if (isset($statusCounts[$key])) {
-            $statusCounts[$key] = (int)$countRow['c'];
-        }
-        $totalCount += (int)$countRow['c'];
-    }
-
-    // Waiting queue on top: all waiting tasks (project filter applies).
-    $queueSql = "SELECT t.*, p.name AS project_name FROM tasks t JOIN projects p ON p.id = t.project_id WHERE t.status = 'waiting'";
-    $queueParams = [];
-    if ($filterProject > 0) {
-        $queueSql .= ' AND t.project_id = ?';
-        $queueParams[] = $filterProject;
-    }
-    $queueSql .= ' ORDER BY COALESCE(t.waiting_since, t.updated_at) ASC, t.id ASC';
-    $st = $pdo->prepare($queueSql);
-    $st->execute($queueParams);
-    $queueTasks = $st->fetchAll();
-    $queueIds = array_map(static fn(array $t): int => (int)$t['id'], $queueTasks);
-    if ($queueIds !== []) {
-        $placeholders = implode(',', array_fill(0, count($queueIds), '?'));
-        $st = $pdo->prepare("SELECT * FROM messages WHERE task_id IN ({$placeholders}) ORDER BY id ASC");
-        $st->execute($queueIds);
-        foreach ($st->fetchAll() as $msg) {
-            $queueMessagesByTask[(int)$msg['task_id']][] = $msg;
-        }
-    }
-
-    // Sortierung nach letzter Aktivität: neueste Nachricht, sonst letzte Änderung.
-    $sql = 'SELECT t.*, p.name AS project_name,
-                   (SELECT MAX(m.created_at) FROM messages m WHERE m.task_id = t.id) AS last_message_at
-            FROM tasks t JOIN projects p ON p.id = t.project_id';
-    $where = [];
-    $params = [];
-    if ($filterProject > 0) {
-        $where[] = 't.project_id = ?';
-        $params[] = $filterProject;
-    }
-    if ($filterStatus !== '') {
-        $where[] = 't.status = ?';
-        $params[] = $filterStatus;
-    }
-    if ($where !== []) {
-        $sql .= ' WHERE ' . implode(' AND ', $where);
-    }
-    $sql .= ' ORDER BY COALESCE(last_message_at, t.updated_at) DESC, t.id DESC';
-
-    $st = $pdo->prepare($sql);
-    $st->execute($params);
-    $tasks = $st->fetchAll();
-
-    $taskIds = array_map(static fn(array $t): int => (int)$t['id'], $tasks);
-    if ($taskIds !== []) {
-        $placeholders = implode(',', array_fill(0, count($taskIds), '?'));
-        $st = $pdo->prepare("SELECT * FROM messages WHERE task_id IN ({$placeholders}) ORDER BY id ASC");
-        $st->execute($taskIds);
-        foreach ($st->fetchAll() as $msg) {
-            $messagesByTask[(int)$msg['task_id']][] = $msg;
-        }
-    }
-} catch (Throwable $ex) {
-    http_response_code(500);
-    $dbError = 'Daten konnten nicht geladen werden.';
-    error_log('agent-board: uebersicht database error: ' . $ex->getMessage());
-}
-
-$filterActive = ($filterProject > 0 || $filterStatus !== '');
 
 function fmt(string $value): string
 {
@@ -898,6 +924,423 @@ function sender_initial(string $name): string
         : strtoupper(substr($name, 0, 1));
 }
 
+/**
+ * Render one task thread (read-only). Used by the overview and by the archive.
+ */
+function render_task_thread(array $task, array $msgs, string $dbNow, bool $archiveReadOnly = false): void
+{
+    $tid = (int)$task['id'];
+    $status = (string)$task['status'];
+    $statusLabel = VIEW_STATUSES[$status] ?? $status;
+    $statusClass = isset(VIEW_STATUSES[$status]) ? 'st-' . $status : 'st-cancelled';
+    $taskClosed = in_array($status, ['done', 'failed', 'cancelled'], true);
+    $msgCount = count($msgs);
+    $lastContent = null;
+    for ($li = $msgCount - 1; $li >= 0; $li--) {
+        if (empty($msgs[$li]['is_system'])) {
+            $lastContent = $msgs[$li];
+            break;
+        }
+    }
+    $lastMsg = $lastContent ?? ($msgCount > 0 ? $msgs[$msgCount - 1] : null);
+    $threadStuck = $status === 'in_progress' && $task['lease_until'] !== null && (string)$task['lease_until'] < $dbNow;
+    $lastAgent = $lastMsg !== null ? trim((string)$lastMsg['agent']) : '';
+    if ($lastAgent === '') {
+        $lastAgent = $lastMsg !== null ? 'Unbekannt' : '';
+    }
+    // Ergebnis-Kasten nur zeigen, wenn der Ergebnis-Text nicht schon als
+    // Nachricht im Verlauf steht (z. B. bei alten Aufgaben ohne Abschlussnachricht).
+    $resultText = $task['result'] !== null ? trim((string)$task['result']) : '';
+    $resultInThread = false;
+    if ($resultText !== '') {
+        foreach ($msgs as $msg) {
+            if (trim((string)$msg['text']) === $resultText) {
+                $resultInThread = true;
+                break;
+            }
+        }
+    }
+    ?>
+<article class="thread panel" id="task-<?= $tid ?>" aria-labelledby="task-title-<?= $tid ?>">
+<header class="thread-head">
+<div class="thread-title-row">
+<span class="task-id">#<?= $tid ?></span>
+<h2 id="task-title-<?= $tid ?>"><?= e((string)$task['title']) ?></h2>
+<span class="badge <?= e($statusClass) ?>"><?= e($statusLabel) ?></span>
+</div>
+<p class="thread-meta">
+<span>Projekt: <?= e((string)$task['project_name']) ?></span>
+<?php if ($lastMsg !== null): ?>
+<span>Zuletzt: <?= e($lastAgent) ?> · <?= e((string)$lastMsg['created_at']) ?></span>
+<?php else: ?>
+<span>Noch keine Nachrichten</span>
+<?php endif; ?>
+<span>Angelegt: <?= e(fmt((string)$task['created_at'])) ?></span>
+<span>Versuche: <?= (int)$task['attempts'] ?></span>
+<?php if ($task['lease_until'] !== null): ?><span>Sperre bis: <?= e((string)$task['lease_until']) ?></span><?php endif; ?>
+<?php if ($threadStuck): ?><span class="stuck-tag">liegen geblieben</span><?php endif; ?>
+<?php if ($status === 'waiting'): ?>
+<span>Wartet seit: <?= e(fmt((string)($task['waiting_since'] ?? $task['updated_at']))) ?></span>
+<?php if (trim((string)($task['waiting_for'] ?? '')) !== ''): ?><span>Wartet auf: <?= e((string)$task['waiting_for']) ?></span><?php endif; ?>
+<?php endif; ?>
+</p>
+<p class="reply-hint<?= $taskClosed ? ' is-closed' : '' ?>">
+<?php if ($archiveReadOnly): ?>
+Archiviert – der Verlauf ist schreibgeschützt.
+<?php elseif ($taskClosed): ?>
+Geschlossen – der Verlauf bleibt lesbar. Eine neue Nachricht im Thread öffnet die Aufgabe wieder auf „Offen“.
+<?php else: ?>
+Offen für Antworten – neue Nachrichten bleiben in diesem Thread.
+<?php endif; ?>
+</p>
+</header>
+<div class="thread-body">
+<?php if ($resultText !== '' && !$resultInThread): ?>
+<div class="result">
+<span class="result-label"><?= $taskClosed ? 'Ergebnis:' : 'Letztes Ergebnis:' ?></span>
+<p class="prose"><?= e((string)$task['result']) ?></p>
+</div>
+<?php endif; ?>
+<?php if ($task['body'] !== ''): ?>
+<details class="fold">
+<summary>Auftrag</summary>
+<div class="fold-body prose"><?= e((string)$task['body']) ?></div>
+</details>
+<?php endif; ?>
+<?php if ($msgs !== []): ?>
+<?php
+    // Erster Absender links, alle anderen rechts; Initialenfarbe je Absender.
+    $senders = [];
+    $msgById = [];
+    $answeredIds = [];
+    $lastRegularId = 0;
+    foreach ($msgs as $msg) {
+        if (!empty($msg['is_system'])) {
+            continue;
+        }
+        $lastRegularId = (int)$msg['id'];
+        $senderName = trim((string)$msg['agent']);
+        if ($senderName === '') {
+            $senderName = 'Unbekannt';
+        }
+        if (!in_array($senderName, $senders, true)) {
+            $senders[] = $senderName;
+        }
+        $msgById[(int)$msg['id']] = $msg;
+        $replyRef = (int)($msg['reply_to'] ?? 0);
+        if ($replyRef > 0) {
+            $answeredIds[$replyRef] = true;
+        }
+    }
+    $prevAgent = null;
+?>
+<ol class="chat" aria-label="Nachrichten">
+<?php foreach ($msgs as $mi => $msg): ?>
+<?php
+    $agent = trim((string)$msg['agent']);
+    if ($agent === '') {
+        $agent = 'Unbekannt';
+    }
+    if (!empty($msg['is_system'])): ?>
+<li class="chat-system"><span class="chat-system-text"><strong><?= e($agent) ?></strong> <?= e((string)$msg['text']) ?><span class="chat-system-time"><?= e((string)$msg['created_at']) ?></span></span></li>
+<?php continue; endif; ?>
+<?php
+    $senderIndex = (int)array_search($agent, $senders, true);
+    $side = (count($senders) > 1 && $senderIndex > 0) ? 'right' : 'left';
+    $tone = $senderIndex % 4;
+    $groupStart = ($agent !== $prevAgent);
+    $isLast = ((int)$msg['id'] === $lastRegularId);
+    $initial = sender_initial($agent);
+    $isQuestionMsg = !empty($msg['is_question']);
+    $isAnswered = isset($answeredIds[(int)$msg['id']]);
+    $replyTo = isset($msg['reply_to']) ? (int)$msg['reply_to'] : 0;
+    $replyTarget = $replyTo > 0 ? ($msgById[$replyTo] ?? null) : null;
+    $targetIsQuestion = $replyTarget !== null && !empty($replyTarget['is_question']);
+    $targetAgent = $replyTarget !== null ? trim((string)$replyTarget['agent']) : '';
+    if ($targetAgent === '') {
+        $targetAgent = 'Unbekannt';
+    }
+    $quoteText = $replyTarget !== null ? chat_excerpt((string)$replyTarget['text'], 240) : '';
+    $turnClass = 'chat-turn ' . $side . ' tone-' . $tone . ($groupStart ? ' group-start' : '') . ($isLast ? ' latest' : '');
+?>
+<li class="<?= e($turnClass) ?>">
+<?php if ($side === 'left'): ?><span class="chat-avatar" aria-hidden="true"><?= e($initial) ?></span><?php endif; ?>
+<div class="chat-stack">
+<div class="chat-meta">
+<?php if ($groupStart): ?><span class="chat-name"><?= e($agent) ?></span><?php endif; ?>
+<?php if ($isQuestionMsg): ?><span class="chat-tag chat-tag-q">Frage</span><?php if ($isAnswered): ?><span class="chat-tag chat-tag-ok">Beantwortet</span><?php endif; ?><?php endif; ?>
+<?php if ($replyTo > 0): ?><span class="chat-tag chat-tag-a"><?= $targetIsQuestion ? 'Antwort auf Frage' : 'Antwort' ?></span><?php endif; ?>
+<span class="chat-time"><?= e((string)$msg['created_at']) ?></span>
+<?php if ($isLast): ?><span class="chat-latest">Neuester Stand</span><?php endif; ?>
+</div>
+<div class="chat-bubble">
+<?php if ($replyTo > 0): ?>
+<div class="chat-quote">
+<span class="chat-quote-label"><?= $targetIsQuestion ? 'Frage' : 'Nachricht' ?> #<?= $replyTo ?><?= $replyTarget !== null ? ' von ' . e($targetAgent) : '' ?></span>
+<?php if ($quoteText !== ''): ?><span class="chat-quote-text"><?= e($quoteText) ?></span><?php endif; ?>
+</div>
+<?php endif; ?>
+<p class="chat-text"><?= chat_format((string)$msg['text']) ?></p>
+</div>
+</div>
+<?php if ($side === 'right'): ?><span class="chat-avatar" aria-hidden="true"><?= e($initial) ?></span><?php endif; ?>
+</li>
+<?php $prevAgent = $agent; ?>
+<?php endforeach; ?>
+</ol>
+<?php else: ?>
+<p class="empty"><strong>Noch keine Nachrichten</strong>Der Thread ist leer. Die erste Nachricht startet die Unterhaltung.</p>
+<?php endif; ?>
+</div>
+</article>
+<?php
+}
+
+// ---------------------------------------------------------------------------
+// Archive view (?archiv=1): archived done tasks, grouped by completion date
+// ---------------------------------------------------------------------------
+
+$archiveMode = isset($_GET['archiv']);
+if ($archiveMode) {
+    $archiveError = '';
+    $archivedTasks = [];
+    $archivedMessages = [];
+    $archDbNow = '';
+    $openArchived = null;
+
+    try {
+        $pdoArchive = db($config);
+        $archDbNow = (string)$pdoArchive->query('SELECT NOW()')->fetchColumn();
+        $archivedTasks = $pdoArchive->query(
+            "SELECT t.*, p.name AS project_name FROM tasks t JOIN projects p ON p.id = t.project_id
+             WHERE t.archived_at IS NOT NULL
+             ORDER BY t.updated_at DESC, t.id DESC"
+        )->fetchAll();
+        $archIds = array_map(static fn(array $t): int => (int)$t['id'], $archivedTasks);
+        if ($archIds !== []) {
+            $placeholders = implode(',', array_fill(0, count($archIds), '?'));
+            $st = $pdoArchive->prepare("SELECT * FROM messages WHERE task_id IN ({$placeholders}) ORDER BY id ASC");
+            $st->execute($archIds);
+            foreach ($st->fetchAll() as $msg) {
+                $archivedMessages[(int)$msg['task_id']][] = $msg;
+            }
+        }
+        if (isset($_GET['open']) && ctype_digit((string)$_GET['open'])) {
+            $candidate = (int)$_GET['open'];
+            foreach ($archivedTasks as $at) {
+                if ((int)$at['id'] === $candidate) {
+                    $openArchived = $at;
+                    break;
+                }
+            }
+        }
+    } catch (Throwable $ex) {
+        http_response_code(500);
+        $archiveError = 'Archiv konnte nicht geladen werden.';
+        error_log('agent-board: uebersicht archive error: ' . $ex->getMessage());
+    }
+
+    // Group by completion date (day of updated_at).
+    $monthNames = [1 => 'Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+    $groups = [];
+    foreach ($archivedTasks as $at) {
+        $dt = DateTimeImmutable::createFromFormat('Y-m-d H:i:s', (string)$at['updated_at']);
+        $dayKey = $dt !== false ? $dt->format('Y-m-d') : substr((string)$at['updated_at'], 0, 10);
+        if (!isset($groups[$dayKey])) {
+            $label = $dayKey;
+            if ($dt !== false) {
+                $label = (int)$dt->format('j') . '. ' . ($monthNames[(int)$dt->format('n')] ?? $dt->format('F'));
+            }
+            $groups[$dayKey] = ['label' => $label, 'tasks' => []];
+        }
+        $groups[$dayKey]['tasks'][] = $at;
+    }
+
+    page_head('Archiv', ARCHIVE_CSS, false, 'archive-dark');
+    ?>
+<main class="shell">
+<header class="topbar">
+<div class="brand">
+<span class="brand-mark" aria-hidden="true">A</span>
+<div class="brand-text">
+<h1>Agent-Board</h1>
+<p class="brand-sub">Archiv</p>
+</div>
+</div>
+<div class="topbar-actions">
+<a class="btn btn-ghost" href="uebersicht.php">← Zur Übersicht</a>
+<form method="post" action="uebersicht.php">
+<input type="hidden" name="action" value="logout">
+<input type="hidden" name="csrf" value="<?= e($_SESSION['csrf']) ?>">
+<button class="btn btn-ghost" type="submit">Abmelden</button>
+</form>
+</div>
+</header>
+<?php if ($archiveError !== ''): ?>
+<div class="panel" style="padding:16px"><p class="error-box" style="margin:0" role="alert"><?= e($archiveError) ?></p></div>
+<?php else: ?>
+<?php if ($openArchived !== null): ?>
+<a class="back-link archive-back" href="uebersicht.php?archiv=1">← Zurück zum Archiv</a>
+<?php render_task_thread($openArchived, $archivedMessages[(int)$openArchived['id']] ?? [], $archDbNow, true); ?>
+<?php endif; ?>
+<section class="panel archive-panel" aria-labelledby="archive-title">
+<h2 class="queue-title" id="archive-title">Archiviert <span class="status-count"><?= count($archivedTasks) ?></span></h2>
+<?php if ($archivedTasks === []): ?>
+<p class="queue-empty">Noch keine archivierten Aufgaben. Erledigte Aufgaben wandern am nächsten Tag ins Archiv.</p>
+<?php else: ?>
+<?php foreach ($groups as $group): ?>
+<details class="archive-group" open>
+<summary><span><?= e($group['label']) ?></span> <span class="status-count"><?= count($group['tasks']) ?></span></summary>
+<ol class="archive-list">
+<?php foreach ($group['tasks'] as $at): ?>
+<?php $atid = (int)$at['id']; ?>
+<li><a class="archive-item" href="uebersicht.php?archiv=1&amp;open=<?= $atid ?>#task-<?= $atid ?>">
+<span class="archive-item-main">
+<span class="archive-item-title"><?= e((string)$at['title']) ?></span>
+<span class="archive-item-meta">#<?= $atid ?> · <?= e((string)$at['project_name']) ?> · erledigt <?= e((string)$at['updated_at']) ?><?= $at['archived_at'] !== null ? ' · archiviert ' . e((string)$at['archived_at']) : '' ?></span>
+</span>
+<span class="badge st-done">Erledigt</span>
+</a></li>
+<?php endforeach; ?>
+</ol>
+</details>
+<?php endforeach; ?>
+<?php endif; ?>
+</section>
+<?php endif; ?>
+</main>
+</body>
+</html>
+<?php
+    exit;
+}
+
+$dbError = '';
+$projects = [];
+$tasks = [];
+$messagesByTask = [];
+$agentNames = [];
+$filterProject = 0;
+$filterStatus = '';
+$queueTasks = [];
+$queueMessagesByTask = [];
+$statusCounts = [];
+$totalCount = 0;
+$archiveCount = 0;
+$dbNow = '';
+
+try {
+    $pdo = db($config);
+    // Daily archive run: done tasks from before today (Europe/Berlin).
+    archive_done_tasks($pdo);
+
+    try {
+        foreach ($pdo->query('SELECT token_name, display_name FROM agent_names')->fetchAll() as $nameRow) {
+            $agentNames[(string)$nameRow['token_name']] = (string)$nameRow['display_name'];
+        }
+    } catch (Throwable $ex) {
+        $agentNames = []; // Tabelle fehlt (alte Installation): Token-Name anzeigen.
+    }
+
+    $projects = $pdo->query('SELECT * FROM projects ORDER BY name ASC')->fetchAll();
+    $dbNow = (string)$pdo->query('SELECT NOW()')->fetchColumn();
+
+    $projectIds = array_map(static fn(array $p): int => (int)$p['id'], $projects);
+
+    if (isset($_GET['project']) && ctype_digit((string)$_GET['project'])) {
+        $candidate = (int)$_GET['project'];
+        if (in_array($candidate, $projectIds, true)) {
+            $filterProject = $candidate;
+        }
+    }
+    if (isset($_GET['status']) && is_string($_GET['status']) && array_key_exists($_GET['status'], VIEW_STATUSES)) {
+        $filterStatus = $_GET['status'];
+    }
+
+    // Number of archived tasks for the archive button.
+    $archiveCount = (int)$pdo->query('SELECT COUNT(*) FROM tasks WHERE archived_at IS NOT NULL')->fetchColumn();
+
+    // Counters per status for the tabs. Archived tasks are not counted; the
+    // counters respect the project filter only.
+    $countSql = 'SELECT status, COUNT(*) AS c FROM tasks WHERE archived_at IS NULL';
+    $countParams = [];
+    if ($filterProject > 0) {
+        $countSql .= ' AND project_id = ?';
+        $countParams[] = $filterProject;
+    }
+    $countSql .= ' GROUP BY status';
+    $st = $pdo->prepare($countSql);
+    $st->execute($countParams);
+    $statusCounts = array_fill_keys(array_keys(VIEW_STATUSES), 0);
+    foreach ($st->fetchAll() as $countRow) {
+        $key = (string)$countRow['status'];
+        if (isset($statusCounts[$key])) {
+            $statusCounts[$key] = (int)$countRow['c'];
+        }
+        $totalCount += (int)$countRow['c'];
+    }
+
+    // Waiting queue on top: all waiting tasks (project filter applies).
+    $queueSql = "SELECT t.*, p.name AS project_name FROM tasks t JOIN projects p ON p.id = t.project_id WHERE t.status = 'waiting' AND t.archived_at IS NULL";
+    $queueParams = [];
+    if ($filterProject > 0) {
+        $queueSql .= ' AND t.project_id = ?';
+        $queueParams[] = $filterProject;
+    }
+    $queueSql .= ' ORDER BY COALESCE(t.waiting_since, t.updated_at) ASC, t.id ASC';
+    $st = $pdo->prepare($queueSql);
+    $st->execute($queueParams);
+    $queueTasks = $st->fetchAll();
+    $queueIds = array_map(static fn(array $t): int => (int)$t['id'], $queueTasks);
+    if ($queueIds !== []) {
+        $placeholders = implode(',', array_fill(0, count($queueIds), '?'));
+        $st = $pdo->prepare("SELECT * FROM messages WHERE task_id IN ({$placeholders}) ORDER BY id ASC");
+        $st->execute($queueIds);
+        foreach ($st->fetchAll() as $msg) {
+            $queueMessagesByTask[(int)$msg['task_id']][] = $msg;
+        }
+    }
+
+    // Sortierung nach letzter Aktivität: neueste Nachricht, sonst letzte Änderung.
+    $sql = 'SELECT t.*, p.name AS project_name,
+                   (SELECT MAX(m.created_at) FROM messages m WHERE m.task_id = t.id) AS last_message_at
+            FROM tasks t JOIN projects p ON p.id = t.project_id';
+    $where = ['t.archived_at IS NULL'];
+    $params = [];
+    if ($filterProject > 0) {
+        $where[] = 't.project_id = ?';
+        $params[] = $filterProject;
+    }
+    if ($filterStatus !== '') {
+        $where[] = 't.status = ?';
+        $params[] = $filterStatus;
+    }
+    if ($where !== []) {
+        $sql .= ' WHERE ' . implode(' AND ', $where);
+    }
+    $sql .= ' ORDER BY COALESCE(last_message_at, t.updated_at) DESC, t.id DESC';
+
+    $st = $pdo->prepare($sql);
+    $st->execute($params);
+    $tasks = $st->fetchAll();
+
+    $taskIds = array_map(static fn(array $t): int => (int)$t['id'], $tasks);
+    if ($taskIds !== []) {
+        $placeholders = implode(',', array_fill(0, count($taskIds), '?'));
+        $st = $pdo->prepare("SELECT * FROM messages WHERE task_id IN ({$placeholders}) ORDER BY id ASC");
+        $st->execute($taskIds);
+        foreach ($st->fetchAll() as $msg) {
+            $messagesByTask[(int)$msg['task_id']][] = $msg;
+        }
+    }
+} catch (Throwable $ex) {
+    http_response_code(500);
+    $dbError = 'Daten konnten nicht geladen werden.';
+    error_log('agent-board: uebersicht database error: ' . $ex->getMessage());
+}
+
+$filterActive = ($filterProject > 0 || $filterStatus !== '');
+
 // "Neu"-Marker: merkt sich in der Sitzung, welche Unterhaltung zuletzt geöffnet
 // wurde (?open=ID). Der Marker bleibt, bis die Unterhaltung geöffnet wird.
 // Der Lesestand der Werkzeuge (task_reads) bleibt unberührt.
@@ -967,11 +1410,14 @@ page_head('Übersicht', $activeCss);
 <p class="brand-sub">Übersicht</p>
 </div>
 </div>
+<div class="topbar-actions">
+<a class="btn btn-ghost archive-link" href="uebersicht.php?archiv=1">Archiv <span class="status-count"><?= $archiveCount ?></span></a>
 <form method="post" action="uebersicht.php">
 <input type="hidden" name="action" value="logout">
 <input type="hidden" name="csrf" value="<?= e($_SESSION['csrf']) ?>">
 <button class="btn btn-ghost" type="submit">Abmelden</button>
 </form>
+</div>
 </header>
 
 <?php if ($dbError !== ''): ?>
@@ -1131,170 +1577,7 @@ Andere Filter wählen oder <a href="uebersicht.php">alle anzeigen</a>.
 <section class="threads" aria-label="Verlauf">
 <a class="back-link" href="#liste">← Alle Unterhaltungen</a>
 <?php foreach ($tasks as $task): ?>
-<?php
-    $tid = (int)$task['id'];
-    $status = (string)$task['status'];
-    $statusLabel = VIEW_STATUSES[$status] ?? $status;
-    $statusClass = isset(VIEW_STATUSES[$status]) ? 'st-' . $status : 'st-cancelled';
-    $taskClosed = in_array($status, ['done', 'failed', 'cancelled'], true);
-    $msgs = $messagesByTask[$tid] ?? [];
-    $msgCount = count($msgs);
-    $lastContent = null;
-    for ($li = $msgCount - 1; $li >= 0; $li--) {
-        if (empty($msgs[$li]['is_system'])) {
-            $lastContent = $msgs[$li];
-            break;
-        }
-    }
-    $lastMsg = $lastContent ?? ($msgCount > 0 ? $msgs[$msgCount - 1] : null);
-    $threadStuck = $status === 'in_progress' && $task['lease_until'] !== null && (string)$task['lease_until'] < $dbNow;
-    $lastAgent = $lastMsg !== null ? trim((string)$lastMsg['agent']) : '';
-    if ($lastAgent === '') {
-        $lastAgent = $lastMsg !== null ? 'Unbekannt' : '';
-    }
-    // Ergebnis-Kasten nur zeigen, wenn der Ergebnis-Text nicht schon als
-    // Nachricht im Verlauf steht (z. B. bei alten Aufgaben ohne Abschlussnachricht).
-    $resultText = $task['result'] !== null ? trim((string)$task['result']) : '';
-    $resultInThread = false;
-    if ($resultText !== '') {
-        foreach ($msgs as $msg) {
-            if (trim((string)$msg['text']) === $resultText) {
-                $resultInThread = true;
-                break;
-            }
-        }
-    }
-?>
-<article class="thread panel" id="task-<?= $tid ?>" aria-labelledby="task-title-<?= $tid ?>">
-<header class="thread-head">
-<div class="thread-title-row">
-<span class="task-id">#<?= $tid ?></span>
-<h2 id="task-title-<?= $tid ?>"><?= e((string)$task['title']) ?></h2>
-<span class="badge <?= e($statusClass) ?>"><?= e($statusLabel) ?></span>
-</div>
-<p class="thread-meta">
-<span>Projekt: <?= e((string)$task['project_name']) ?></span>
-<?php if ($lastMsg !== null): ?>
-<span>Zuletzt: <?= e($lastAgent) ?> · <?= e((string)$lastMsg['created_at']) ?></span>
-<?php else: ?>
-<span>Noch keine Nachrichten</span>
-<?php endif; ?>
-<span>Angelegt: <?= e(fmt((string)$task['created_at'])) ?></span>
-<span>Versuche: <?= (int)$task['attempts'] ?></span>
-<?php if ($task['lease_until'] !== null): ?><span>Sperre bis: <?= e((string)$task['lease_until']) ?></span><?php endif; ?>
-<?php if ($threadStuck): ?><span class="stuck-tag">liegen geblieben</span><?php endif; ?>
-<?php if ($status === 'waiting'): ?>
-<span>Wartet seit: <?= e(fmt((string)($task['waiting_since'] ?? $task['updated_at']))) ?></span>
-<?php if (trim((string)($task['waiting_for'] ?? '')) !== ''): ?><span>Wartet auf: <?= e((string)$task['waiting_for']) ?></span><?php endif; ?>
-<?php endif; ?>
-</p>
-<p class="reply-hint<?= $taskClosed ? ' is-closed' : '' ?>">
-<?php if ($taskClosed): ?>
-Geschlossen – der Verlauf bleibt lesbar. Eine neue Nachricht im Thread öffnet die Aufgabe wieder auf „Offen“.
-<?php else: ?>
-Offen für Antworten – neue Nachrichten bleiben in diesem Thread.
-<?php endif; ?>
-</p>
-</header>
-<div class="thread-body">
-<?php if ($resultText !== '' && !$resultInThread): ?>
-<div class="result">
-<span class="result-label"><?= $taskClosed ? 'Ergebnis:' : 'Letztes Ergebnis:' ?></span>
-<p class="prose"><?= e((string)$task['result']) ?></p>
-</div>
-<?php endif; ?>
-<?php if ($task['body'] !== ''): ?>
-<details class="fold">
-<summary>Auftrag</summary>
-<div class="fold-body prose"><?= e((string)$task['body']) ?></div>
-</details>
-<?php endif; ?>
-<?php if ($msgs !== []): ?>
-<?php
-    // Erster Absender links, alle anderen rechts; Initialenfarbe je Absender.
-    $senders = [];
-    $msgById = [];
-    $answeredIds = [];
-    $lastRegularId = 0;
-    foreach ($msgs as $msg) {
-        if (!empty($msg['is_system'])) {
-            continue;
-        }
-        $lastRegularId = (int)$msg['id'];
-        $senderName = trim((string)$msg['agent']);
-        if ($senderName === '') {
-            $senderName = 'Unbekannt';
-        }
-        if (!in_array($senderName, $senders, true)) {
-            $senders[] = $senderName;
-        }
-        $msgById[(int)$msg['id']] = $msg;
-        $replyRef = (int)($msg['reply_to'] ?? 0);
-        if ($replyRef > 0) {
-            $answeredIds[$replyRef] = true;
-        }
-    }
-    $prevAgent = null;
-?>
-<ol class="chat" aria-label="Nachrichten">
-<?php foreach ($msgs as $mi => $msg): ?>
-<?php
-    $agent = trim((string)$msg['agent']);
-    if ($agent === '') {
-        $agent = 'Unbekannt';
-    }
-    if (!empty($msg['is_system'])): ?>
-<li class="chat-system"><span class="chat-system-text"><strong><?= e($agent) ?></strong> <?= e((string)$msg['text']) ?><span class="chat-system-time"><?= e((string)$msg['created_at']) ?></span></span></li>
-<?php continue; endif; ?>
-<?php
-    $senderIndex = (int)array_search($agent, $senders, true);
-    $side = (count($senders) > 1 && $senderIndex > 0) ? 'right' : 'left';
-    $tone = $senderIndex % 4;
-    $groupStart = ($agent !== $prevAgent);
-    $isLast = ((int)$msg['id'] === $lastRegularId);
-    $initial = sender_initial($agent);
-    $isQuestionMsg = !empty($msg['is_question']);
-    $isAnswered = isset($answeredIds[(int)$msg['id']]);
-    $replyTo = isset($msg['reply_to']) ? (int)$msg['reply_to'] : 0;
-    $replyTarget = $replyTo > 0 ? ($msgById[$replyTo] ?? null) : null;
-    $targetIsQuestion = $replyTarget !== null && !empty($replyTarget['is_question']);
-    $targetAgent = $replyTarget !== null ? trim((string)$replyTarget['agent']) : '';
-    if ($targetAgent === '') {
-        $targetAgent = 'Unbekannt';
-    }
-    $quoteText = $replyTarget !== null ? chat_excerpt((string)$replyTarget['text'], 240) : '';
-    $turnClass = 'chat-turn ' . $side . ' tone-' . $tone . ($groupStart ? ' group-start' : '') . ($isLast ? ' latest' : '');
-?>
-<li class="<?= e($turnClass) ?>">
-<?php if ($side === 'left'): ?><span class="chat-avatar" aria-hidden="true"><?= e($initial) ?></span><?php endif; ?>
-<div class="chat-stack">
-<div class="chat-meta">
-<?php if ($groupStart): ?><span class="chat-name"><?= e($agent) ?></span><?php endif; ?>
-<?php if ($isQuestionMsg): ?><span class="chat-tag chat-tag-q">Frage</span><?php if ($isAnswered): ?><span class="chat-tag chat-tag-ok">Beantwortet</span><?php endif; ?><?php endif; ?>
-<?php if ($replyTo > 0): ?><span class="chat-tag chat-tag-a"><?= $targetIsQuestion ? 'Antwort auf Frage' : 'Antwort' ?></span><?php endif; ?>
-<span class="chat-time"><?= e((string)$msg['created_at']) ?></span>
-<?php if ($isLast): ?><span class="chat-latest">Neuester Stand</span><?php endif; ?>
-</div>
-<div class="chat-bubble">
-<?php if ($replyTo > 0): ?>
-<div class="chat-quote">
-<span class="chat-quote-label"><?= $targetIsQuestion ? 'Frage' : 'Nachricht' ?> #<?= $replyTo ?><?= $replyTarget !== null ? ' von ' . e($targetAgent) : '' ?></span>
-<?php if ($quoteText !== ''): ?><span class="chat-quote-text"><?= e($quoteText) ?></span><?php endif; ?>
-</div>
-<?php endif; ?>
-<p class="chat-text"><?= chat_format((string)$msg['text']) ?></p>
-</div>
-</div>
-<?php if ($side === 'right'): ?><span class="chat-avatar" aria-hidden="true"><?= e($initial) ?></span><?php endif; ?>
-</li>
-<?php $prevAgent = $agent; ?>
-<?php endforeach; ?>
-</ol>
-<?php else: ?>
-<p class="empty"><strong>Noch keine Nachrichten</strong>Der Thread ist leer. Die erste Nachricht startet die Unterhaltung.</p>
-<?php endif; ?>
-</div>
-</article>
+<?php render_task_thread($task, $messagesByTask[(int)$task['id']] ?? [], $dbNow); ?>
 <?php endforeach; ?>
 </section>
 </div>

@@ -192,6 +192,7 @@ $pdo->exec("UPDATE tasks SET status = 'in_progress', claim_id = 'stuck', lease_u
 // --- anonymous access -------------------------------------------------------
 $anon = req('GET', $base, null, $jarAnon);
 check('anonymous gets login page', $anon['status'] === 200 && str_contains($anon['body'], 'Anmeldung') && str_contains($anon['body'], 'name="password"'));
+check('login page is neutral', str_contains($anon['body'], '<title>Anmeldung</title>') && str_contains($anon['body'], 'Interner Bereich') && str_contains($anon['body'], 'Bitte melde dich an.') && !str_contains($anon['body'], 'Agent-Board') && !str_contains($anon['body'], 'AI-Board') && !preg_match('/projekt|aufgabe|agent|\bKI\b|config\.php|brand-mark/i', $anon['body']));
 check('anonymous sees no data', !str_contains($anon['body'], 'Hallo Buddy') && !str_contains($anon['body'], 'class="conv-list"') && !str_contains($anon['body'], 'Kaputte Referenz') && !str_contains($anon['body'], '>website</h2>'));
 check('security header nosniff', stripos($anon['headers'], 'X-Content-Type-Options: nosniff') !== false);
 check('security header frame', stripos($anon['headers'], 'X-Frame-Options: DENY') !== false);
@@ -416,6 +417,50 @@ check('saved note and values', str_contains($saved['body'], 'Namen gespeichert.'
 tool('add_message', ['task_id' => $tid2, 'text' => 'Nachricht mit neuem Namen'], 'web');
 $after = req('GET', $base, null, $jarAnon);
 check('old names stay, new name appears', str_contains(article($after['body'], $tid1), 'chat-name">Buffy<') && str_contains(article($after['body'], $tid2), 'chat-name">Buffy Neu<'));
+
+// --- daily archive in the overview and the archive view ----------------------
+$t9 = tool('create_task', ['project' => 'website', 'title' => 'Archiv Aufgabe A', 'body' => 'Archivauftrag A', 'request_key' => 'ui-9']);
+$tid9 = (int)$t9['task']['id'];
+$pdo->exec("UPDATE tasks SET status = 'in_progress', claim_id = 'arch9', lease_until = '2030-01-01 00:00:00' WHERE id = {$tid9}");
+$q9 = tool('add_message', ['task_id' => $tid9, 'text' => 'Frage zur Archivaufgabe', 'claim_id' => 'arch9'], 'lokal');
+// A second done task for the same day group.
+$t10 = tool('create_task', ['project' => 'website', 'title' => 'Archiv Aufgabe B', 'body' => 'Archivauftrag B', 'request_key' => 'ui-10']);
+$tid10 = (int)$t10['task']['id'];
+$pdo->exec("UPDATE tasks SET status = 'in_progress', claim_id = 'arch10', lease_until = '2030-01-01 00:00:00' WHERE id = {$tid10}");
+tool('finish_task', ['task_id' => $tid10, 'claim_id' => 'arch10', 'ok' => true, 'result' => 'Archiv Ergebnis B'], 'lokal');
+tool('finish_task', ['task_id' => $tid9, 'claim_id' => 'arch9', 'ok' => true, 'result' => 'Archiv Ergebnis A'], 'lokal');
+// Move both completions to earlier days (Europe/Berlin cutoff).
+$archiveCutoff = berlin_archive_cutoff($pdo);
+$oldDayA = date('Y-m-d H:i:s', strtotime($archiveCutoff) - 2 * 86400 + 36000);
+$oldDayB = date('Y-m-d H:i:s', strtotime($archiveCutoff) - 86400 + 39600);
+$pdo->exec("UPDATE tasks SET updated_at = '{$oldDayB}' WHERE id = {$tid9}");
+$pdo->exec("UPDATE tasks SET updated_at = '{$oldDayA}' WHERE id = {$tid10}");
+
+$archPage = req('GET', $base, null, $jarAnon);
+$archHtml = $archPage['body'];
+$archRowA = $pdo->query("SELECT archived_at FROM tasks WHERE id = {$tid9}")->fetchColumn();
+$archRowB = $pdo->query("SELECT archived_at FROM tasks WHERE id = {$tid10}")->fetchColumn();
+check('overview request triggers daily archive', $archPage['status'] === 200 && $archRowA !== null && $archRowB !== null);
+check('archived tasks hidden from overview list', !str_contains($archHtml, 'Archiv Aufgabe A') && !str_contains($archHtml, 'Archiv Aufgabe B') && str_contains($archHtml, '8 Unterhaltungen'));
+check('status tabs exclude archived', preg_match('/class="status-tab[^"]*"[^>]*>Alle <span class="status-count">8<\/span>/', $archHtml) === 1 && preg_match('/class="status-tab[^"]*"[^>]*>Erledigt <span class="status-count">1<\/span>/', $archHtml) === 1);
+check('archive button with count', str_contains($archHtml, 'class="btn btn-ghost archive-link" href="uebersicht.php?archiv=1">Archiv <span class="status-count">2</span></a>'));
+$doneTab = req('GET', $base . '?status=done', null, $jarAnon);
+check('done tab shows only today\'s done task', str_contains($doneTab['body'], 'Hallo Buddy</h2>') && !str_contains($doneTab['body'], 'Archiv Aufgabe A') && str_contains($doneTab['body'], '1 Unterhaltung<'));
+check('archived task keeps done status and messages', (string)$pdo->query("SELECT status FROM tasks WHERE id = {$tid9}")->fetchColumn() === 'done' && (int)$pdo->query("SELECT COUNT(*) FROM messages WHERE task_id = {$tid9}")->fetchColumn() >= 3);
+
+$archive = req('GET', $base . '?archiv=1', null, $jarAnon);
+$archiveHtml = $archive['body'];
+check('archive view is 200 in dark design', $archive['status'] === 200 && str_contains($archiveHtml, '<body class="archive-dark">') && str_contains($archiveHtml, 'body.archive-dark') && str_contains($archiveHtml, '<title>Archiv – Agent-Board</title>'));
+check('archive view groups by completion date', str_contains($archiveHtml, '<details class="archive-group" open>') && substr_count($archiveHtml, 'class="archive-group"') === 2 && preg_match_all('/<summary><span>\d+\. (Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember)<\/span> <span class="status-count">1<\/span><\/summary>/', $archiveHtml) === 2);
+check('archive view lists archived tasks and hides active', str_contains($archiveHtml, 'Archiv Aufgabe A') && str_contains($archiveHtml, 'Archiv Aufgabe B') && !str_contains($archiveHtml, 'Hallo Buddy</h2>') && str_contains($archiveHtml, 'Archiviert <span class="status-count">2</span>'));
+check('archive item links to read-only thread', str_contains($archiveHtml, 'href="uebersicht.php?archiv=1&amp;open=' . $tid9 . '#task-' . $tid9 . '"'));
+$archiveThread = req('GET', $base . '?archiv=1&open=' . $tid9, null, $jarAnon);
+$archiveThreadHtml = $archiveThread['body'];
+$archArticle = article($archiveThreadHtml, $tid9);
+check('archive thread opens with result and messages', $archiveThread['status'] === 200 && $archArticle !== '' && str_contains($archArticle, 'Archiv Ergebnis A') && str_contains($archArticle, 'Frage zur Archivaufgabe') && str_contains($archArticle, 'Archivauftrag A'));
+check('archive thread is read-only', str_contains($archArticle, 'Archiviert – der Verlauf ist schreibgeschützt.') && !str_contains($archArticle, '<form') && !str_contains($archArticle, 'name="text"'));
+check('archive page has no answer form', !str_contains($archiveThreadHtml, 'name="action" value="answer_task"'));
+check('archive back links', str_contains($archiveThreadHtml, 'href="uebersicht.php"') && str_contains($archiveThreadHtml, 'href="uebersicht.php?archiv=1"'));
 
 // --- logout -----------------------------------------------------------------
 $logout = req('POST', $base, ['action' => 'logout', 'csrf' => $pageCsrf], $jarAnon);

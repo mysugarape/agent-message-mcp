@@ -65,6 +65,8 @@ function mcp_call_tool(array $config, array $client, string $name, array $args):
 {
     try {
         $pdo = db($config);
+        // Daily archive run: done tasks from before today (Europe/Berlin).
+        archive_done_tasks($pdo);
         $data = match ($name) {
             'create_project' => tool_create_project($pdo, $config, $client, $args),
             'list_projects'  => tool_list_projects($pdo),
@@ -210,12 +212,15 @@ function tool_list_tasks(PDO $pdo, array $config, array $client, array $args): a
         $projectId = (int)$project['id'];
     }
     $newForMe = arg_bool($args, 'new_for_me', false) ?? false;
+    $archived = arg_bool($args, 'archived', false) ?? false;
 
     expire_leases($pdo, $config);
 
     $sql = 'SELECT t.*, p.name AS project_name FROM tasks t JOIN projects p ON p.id = t.project_id';
     $where = [];
     $params = [];
+    // Archived tasks are hidden by default; archived=true lists only the archive.
+    $where[] = $archived ? 't.archived_at IS NOT NULL' : 't.archived_at IS NULL';
     if ($status !== null) {
         $where[] = 't.status = ?';
         $params[] = $status;
@@ -470,7 +475,7 @@ function tool_add_message(PDO $pdo, array $config, array $client, array $args): 
             // Closed task: the message stays in the thread and the task goes
             // back to open (like a ticket). Attempts start again so the task
             // can be claimed once more.
-            $pdo->prepare("UPDATE tasks SET status = 'open', claim_id = NULL, lease_until = NULL, waiting_since = NULL, waiting_for = NULL, waiting_by = NULL, attempts = 0 WHERE id = ?")
+            $pdo->prepare("UPDATE tasks SET status = 'open', claim_id = NULL, lease_until = NULL, waiting_since = NULL, waiting_for = NULL, waiting_by = NULL, archived_at = NULL, attempts = 0 WHERE id = ?")
                 ->execute([$taskId]);
         } elseif ($task['status'] === 'waiting') {
             // Legacy answer path through add_message without claim_id: the task
@@ -683,7 +688,7 @@ function tool_finish_task(PDO $pdo, array $config, array $client, array $args): 
 
     $pdo->beginTransaction();
     try {
-        $finish = $pdo->prepare("UPDATE tasks SET status = ?, result = ?, claim_id = NULL, lease_until = NULL, waiting_since = NULL, waiting_for = NULL, waiting_by = NULL WHERE id = ? AND status = 'in_progress' AND claim_id = ?");
+        $finish = $pdo->prepare("UPDATE tasks SET status = ?, result = ?, claim_id = NULL, lease_until = NULL, waiting_since = NULL, waiting_for = NULL, waiting_by = NULL, archived_at = NULL WHERE id = ? AND status = 'in_progress' AND claim_id = ?");
         $finish->execute([$status, $result, $taskId, $claimId]);
         if ($finish->rowCount() !== 1) {
             throw new ToolError('Task changed in the meantime. Reload and try again.');
@@ -767,6 +772,41 @@ function tool_cancel_task(PDO $pdo, array $config, array $client, array $args): 
 // ---------------------------------------------------------------------------
 // Hilfsfunktionen
 // ---------------------------------------------------------------------------
+
+/**
+ * Start of today in Europe/Berlin, converted to the database session time.
+ */
+function berlin_archive_cutoff(PDO $pdo): string
+{
+    $tz = new DateTimeZone('Europe/Berlin');
+    $now = new DateTimeImmutable('now', $tz);
+    $midnight = new DateTimeImmutable($now->format('Y-m-d') . ' 00:00:00', $tz);
+    $dbOffset = (int)$pdo->query('SELECT TIMESTAMPDIFF(SECOND, UTC_TIMESTAMP(), NOW())')->fetchColumn();
+    return gmdate('Y-m-d H:i:s', $midnight->getTimestamp() + $dbOffset);
+}
+
+/**
+ * Daily archive run. Moves done tasks that were finished before today
+ * (Europe/Berlin) into the archive by setting archived_at. Done tasks from
+ * today stay visible. Runs on every board request and is idempotent: once a
+ * task is archived there is nothing left to update. Returns the number of
+ * tasks archived in this run. Before the migration the column is missing;
+ * then the run does nothing.
+ */
+function archive_done_tasks(PDO $pdo): int
+{
+    try {
+        $cutoff = berlin_archive_cutoff($pdo);
+        // Keep updated_at: it is the completion time and the archive groups by it.
+        $st = $pdo->prepare(
+            "UPDATE tasks SET archived_at = NOW(), updated_at = updated_at WHERE status = 'done' AND archived_at IS NULL AND updated_at < ?"
+        );
+        $st->execute([$cutoff]);
+        return $st->rowCount();
+    } catch (PDOException $e) {
+        return 0;
+    }
+}
 
 function expire_leases(PDO $pdo, array $config): void
 {
@@ -899,6 +939,7 @@ function out_task(array $t, ?string $projectName, bool $withClaim = false): arra
         'waiting_since' => $t['waiting_since'] ?? null,
         'waiting_for' => $t['waiting_for'] ?? null,
         'attempts' => (int)$t['attempts'],
+        'archived_at' => $t['archived_at'] ?? null,
         'created_at' => $t['created_at'],
         'updated_at' => $t['updated_at'],
     ];
