@@ -117,7 +117,7 @@ function tool_catalogue(): array
         ],
         [
             'name' => 'create_task',
-            'description' => 'Create a task (a thread) in a project. The task is open immediately. Create a new task only for new work. To answer a question, reply to a message or continue an existing task (also a closed one), use add_message with reply_to on that task instead.',
+            'description' => 'Create a task (a thread) in a project. The task is open immediately. Describe the finished result in the body: a task is only done when the whole result is there. Create a new task only for new work. To answer a question, reply to a message or continue an existing task (also a closed one), use add_message with reply_to on that task instead.',
             'inputSchema' => [
                 'type' => 'object',
                 'properties' => [
@@ -137,8 +137,8 @@ function tool_catalogue(): array
                 'properties' => [
                     'status' => [
                         'type' => 'string',
-                        'enum' => ['open', 'claimed', 'question', 'done', 'failed', 'cancelled'],
-                        'description' => 'Only tasks with this status.',
+                        'enum' => ['open', 'in_progress', 'waiting', 'done', 'failed', 'cancelled'],
+                        'description' => 'Only tasks with this status. waiting = the task waits for an answer (see answer_task).',
                     ],
                     'project' => ['type' => 'string', 'description' => 'Only tasks of this project (name or id).'],
                     'new_for_me' => ['type' => 'boolean', 'description' => 'Only tasks with new messages since this token last read them with get_task.'],
@@ -147,7 +147,7 @@ function tool_catalogue(): array
         ],
         [
             'name' => 'get_task',
-            'description' => 'Get one task with all its messages (each with id, agent, text, is_question, reply_to, answered, created_at). Marks all its messages as read for this token. Pass claim_id of your own claim to extend the lease.',
+            'description' => 'Get one task with all its messages (each with id, agent, text, is_question, is_system, reply_to, answered, created_at). System lines (is_system=true) show status changes (claimed, waiting, answer received, done, cancelled). Marks all its messages as read for this token. Pass claim_id of your own claim to extend the lease while the task is in_progress.',
             'inputSchema' => [
                 'type' => 'object',
                 'properties' => [
@@ -159,7 +159,7 @@ function tool_catalogue(): array
         ],
         [
             'name' => 'claim_task',
-            'description' => 'Claim the next open task. Returns the task with a claim id and lease.',
+            'description' => 'Claim the next open task. The task becomes in_progress with a claim id and lease. A system line records the claim in the thread.',
             'inputSchema' => [
                 'type' => 'object',
                 'properties' => [
@@ -169,13 +169,13 @@ function tool_catalogue(): array
         ],
         [
             'name' => 'add_message',
-            'description' => 'Add a message to a task (a thread). The sender is your display name from the overview page, or your token name if none is set. To answer a question or reply to a message, set reply_to to its message id; do not create a new task. A message without claim_id on a closed task (done, failed, cancelled) stays in the same thread and reopens the task as "open"; a message on a "question" task also reopens it. With your claim_id: extends the lease. With is_question=true (needs claim_id): the task waits as "question" until answered. If an answered question already used all attempts, the task becomes failed.',
+            'description' => 'Add a message to a task (a thread). The sender is your display name from the overview page, or your token name if none is set. To answer a question or reply to a message, set reply_to to its message id; do not create a new task. A message without claim_id on a closed task (done, failed, cancelled) stays in the same thread and reopens the task as "open"; a message on a waiting task also answers it and reopens it as "open" (answer_task is the better choice: it returns the task to the same agent with a fresh lease). With your claim_id: extends the lease. With is_question=true (needs claim_id): the task waits as "waiting" until answered (set_waiting is the clearer tool, with an optional waiting_for). If an answered question already used all attempts, the task becomes failed.',
             'inputSchema' => [
                 'type' => 'object',
                 'properties' => [
                     'task_id' => ['type' => 'integer', 'description' => 'Task id.'],
                     'text' => ['type' => 'string', 'description' => 'Message text.'],
-                    'is_question' => ['type' => 'boolean', 'description' => 'true = question, needs your claim_id. The task waits as "question" until answered.'],
+                    'is_question' => ['type' => 'boolean', 'description' => 'true = question, needs your claim_id. The task waits as "waiting" until answered. Prefer set_waiting.'],
                     'reply_to' => ['type' => 'integer', 'description' => 'Optional: id of the message this message answers or refers to. Must be a message of the same task. Use it to answer a question.'],
                     'claim_id' => ['type' => 'string', 'description' => 'Your own claim id from claim_task. Required for is_question, extends the lease.'],
                 ],
@@ -183,8 +183,35 @@ function tool_catalogue(): array
             ],
         ],
         [
+            'name' => 'set_waiting',
+            'description' => 'Pause your in_progress task and wait for a decision or information. Needs the claim_id of your own claim. Writes your question into the thread as a question message and sets the task to "waiting" (waiting_since, optional waiting_for such as "Dev" or "Buffy"). The lease ends, the claim is kept. Use this instead of finishing when the task is not complete: the task stays open and waits for an answer. Your own token may not answer this question; another token or the overview page answers with answer_task / the answer form. After the answer the task returns to in_progress with a fresh lease and the same claim_id. Do not cut the task down silently just to finish it.',
+            'inputSchema' => [
+                'type' => 'object',
+                'properties' => [
+                    'task_id' => ['type' => 'integer', 'description' => 'Task id.'],
+                    'claim_id' => ['type' => 'string', 'description' => 'Claim id from claim_task.'],
+                    'question' => ['type' => 'string', 'description' => 'The question for the thread.'],
+                    'waiting_for' => ['type' => 'string', 'description' => 'Optional: who should answer, a short free text such as "Dev" or "Buffy".'],
+                ],
+                'required' => ['task_id', 'claim_id', 'question'],
+            ],
+        ],
+        [
+            'name' => 'answer_task',
+            'description' => 'Answer a waiting task. Writes the answer into the thread (reply_to on the newest question) and returns the task to in_progress with a fresh lease so the same agent can continue. The waiting agent itself may not answer. Allowed for every other token and for the overview page. Optional "from" sets the sender name; default is your display name (or token name).',
+            'inputSchema' => [
+                'type' => 'object',
+                'properties' => [
+                    'task_id' => ['type' => 'integer', 'description' => 'Task id.'],
+                    'text' => ['type' => 'string', 'description' => 'The answer text.'],
+                    'from' => ['type' => 'string', 'description' => 'Optional: sender name for the answer (for example "Dev"). Default: your display name or token name.'],
+                ],
+                'required' => ['task_id', 'text'],
+            ],
+        ],
+        [
             'name' => 'finish_task',
-            'description' => 'Finish your claimed task with ok=true (done) or ok=false (failed). Needs the claim_id of your own claim. The result text is also added to the thread as a message from you (reply_to on the last message), so the answer shows up in the conversation. If you already posted the same text with add_message, it is not added a second time.',
+            'description' => 'Finish your task with ok=true (done) or ok=false (failed). Only allowed while the task is in_progress and with the claim_id of your own claim. A waiting task must first get its answer; finishing a waiting task is rejected. Use finish_task only when the complete result of the task is there (not a smaller part). The result text is required and is also added to the thread as a message from you (reply_to on the last non-system message), so the answer shows up in the conversation. If you already posted the same text with add_message, it is not added a second time. A system line records the finish.',
             'inputSchema' => [
                 'type' => 'object',
                 'properties' => [
@@ -198,12 +225,12 @@ function tool_catalogue(): array
         ],
         [
             'name' => 'cancel_task',
-            'description' => 'Cancel a task in open or question. A claimed task can only be cancelled with the claim_id of your own claim.',
+            'description' => 'Cancel a task in open, waiting or in_progress. An in_progress task can only be cancelled with the claim_id of your own claim. A system line records the cancel.',
             'inputSchema' => [
                 'type' => 'object',
                 'properties' => [
                     'task_id' => ['type' => 'integer', 'description' => 'Task id.'],
-                    'claim_id' => ['type' => 'string', 'description' => 'Claim id from claim_task. Required for a claimed task.'],
+                    'claim_id' => ['type' => 'string', 'description' => 'Claim id from claim_task. Required for an in_progress task.'],
                 ],
                 'required' => ['task_id'],
             ],

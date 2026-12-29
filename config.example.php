@@ -27,7 +27,7 @@ $config = [
     ],
 
     // Ein Eintrag pro Agent, also zwei gleichwertige Token. Jedes Token darf
-    // alle neun Werkzeuge nutzen. 'name' erscheint in Nachrichten als Absender.
+    // alle elf Werkzeuge nutzen. 'name' erscheint in Nachrichten als Absender.
     // 'hash' = password_hash(Token, PASSWORD_DEFAULT).
     // Ein alter Schlüssel 'role' wird ignoriert.
     'tokens' => [

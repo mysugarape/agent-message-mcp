@@ -42,6 +42,8 @@ function mcp_tool_names(): array
         'get_task',
         'claim_task',
         'add_message',
+        'set_waiting',
+        'answer_task',
         'finish_task',
         'cancel_task',
     ];
@@ -49,7 +51,7 @@ function mcp_tool_names(): array
 
 function mcp_task_statuses(): array
 {
-    return ['open', 'claimed', 'question', 'done', 'failed', 'cancelled'];
+    return ['open', 'in_progress', 'waiting', 'done', 'failed', 'cancelled'];
 }
 
 // ---------------------------------------------------------------------------
@@ -71,6 +73,8 @@ function mcp_call_tool(array $config, array $client, string $name, array $args):
             'get_task'       => tool_get_task($pdo, $config, $client, $args),
             'claim_task'     => tool_claim_task($pdo, $config, $client, $args),
             'add_message'    => tool_add_message($pdo, $config, $client, $args),
+            'set_waiting'    => tool_set_waiting($pdo, $config, $client, $args),
+            'answer_task'    => tool_answer_task($pdo, $config, $client, $args),
             'finish_task'    => tool_finish_task($pdo, $config, $client, $args),
             'cancel_task'    => tool_cancel_task($pdo, $config, $client, $args),
         };
@@ -268,7 +272,7 @@ function task_message_stats(PDO $pdo, array $tasks, string $tokenName): array
                 MAX(m.id) AS last_id
          FROM messages m
          LEFT JOIN task_reads r ON r.task_id = m.task_id AND r.token_name = ?
-         WHERE m.task_id IN ({$placeholders})
+         WHERE m.task_id IN ({$placeholders}) AND m.is_system = 0
          GROUP BY m.task_id"
     );
     $st->execute(array_merge([$tokenName], $ids));
@@ -283,7 +287,7 @@ function task_message_stats(PDO $pdo, array $tasks, string $tokenName): array
 
     if ($lastIds !== []) {
         $placeholders = implode(',', array_fill(0, count($lastIds), '?'));
-        $st = $pdo->prepare("SELECT id, task_id, agent FROM messages WHERE id IN ({$placeholders})");
+        $st = $pdo->prepare("SELECT id, task_id, agent FROM messages WHERE is_system = 0 AND id IN ({$placeholders})");
         $st->execute(array_values($lastIds));
         $byId = array_flip($lastIds);
         foreach ($st->fetchAll() as $row) {
@@ -310,14 +314,16 @@ function tool_get_task(PDO $pdo, array $config, array $client, array $args): arr
     }
 
     if ($claimId !== null) {
-        if ($task['status'] !== 'claimed' || $task['claim_id'] === null || !hash_equals((string)$task['claim_id'], $claimId)) {
+        if (!in_array($task['status'], ['in_progress', 'waiting'], true) || $task['claim_id'] === null || !hash_equals((string)$task['claim_id'], $claimId)) {
             throw new ToolError('Invalid claim_id for this task');
         }
-        extend_lease($pdo, $config, $taskId);
-        $task = load_task($pdo, $taskId);
+        if ($task['status'] === 'in_progress') {
+            extend_lease($pdo, $config, $taskId);
+            $task = load_task($pdo, $taskId);
+        }
     }
 
-    $st = $pdo->prepare('SELECT id, agent, text, is_question, reply_to, created_at FROM messages WHERE task_id = ? ORDER BY id ASC');
+    $st = $pdo->prepare('SELECT id, agent, text, is_question, reply_to, is_system, created_at FROM messages WHERE task_id = ? ORDER BY id ASC');
     $st->execute([$taskId]);
     $rows = $st->fetchAll();
 
@@ -381,8 +387,9 @@ function tool_claim_task(PDO $pdo, array $config, array $client, array $args): a
 
         $claimId = bin2hex(random_bytes(16));
         $pdo->prepare(
-            "UPDATE tasks SET status = 'claimed', claim_id = ?, lease_until = DATE_ADD(NOW(), INTERVAL ? MINUTE), attempts = attempts + 1 WHERE id = ?"
+            "UPDATE tasks SET status = 'in_progress', claim_id = ?, lease_until = DATE_ADD(NOW(), INTERVAL ? MINUTE), attempts = attempts + 1 WHERE id = ?"
         )->execute([$claimId, $leaseMinutes, (int)$task['id']]);
+        add_system_message($pdo, (int)$task['id'], resolve_agent_name($pdo, (string)$client['name']), 'übernommen');
 
         $pdo->commit();
     } catch (Throwable $e) {
@@ -418,12 +425,12 @@ function tool_add_message(PDO $pdo, array $config, array $client, array $args): 
         throw new ToolError("Unknown task: {$taskId}");
     }
 
-    // Mit claim_id gilt die Nachricht der eigenen Uebernahme. Ohne claim_id
-    // bleibt eine fremde Uebernahme unberuehrt (keine Sperre, kein Statuswechsel
-    // ausser der Antwort auf eine Rueckfrage oder der Wiedereroeffnung).
+    // With a claim_id the message belongs to the caller's own claim. Without
+    // a claim_id a foreign claim stays untouched (no lease change, no status
+    // change except answering a waiting task or reopening a closed task).
     if ($claimId !== null) {
-        if ($task['status'] !== 'claimed') {
-            throw new ToolError("Task is not claimed (status: {$task['status']})");
+        if ($task['status'] !== 'in_progress') {
+            throw new ToolError("Task is not in progress (status: {$task['status']})");
         }
         if ($task['claim_id'] === null || !hash_equals((string)$task['claim_id'], $claimId)) {
             throw new ToolError('Invalid claim_id for this task');
@@ -450,29 +457,33 @@ function tool_add_message(PDO $pdo, array $config, array $client, array $args): 
 
         if ($claimId !== null) {
             if ($isQuestion) {
-                // Rückfrage: Sperre endet, die Aufgabe wartet als "question".
-                $pdo->prepare("UPDATE tasks SET status = 'question', claim_id = NULL, lease_until = NULL WHERE id = ?")
-                    ->execute([$taskId]);
+                // Question: the lease ends, the task waits for an answer.
+                // The claim_id stays so the same agent can continue after the answer.
+                $pdo->prepare("UPDATE tasks SET status = 'waiting', lease_until = NULL, waiting_since = NOW(), waiting_for = NULL, waiting_by = ? WHERE id = ?")
+                    ->execute([(string)$client['name'], $taskId]);
+                add_system_message($pdo, $taskId, $sender, 'wartet auf Antwort');
             } else {
-                // Jede Nachricht zur eigenen Übernahme verlängert die Sperre.
+                // Every message for the own claim extends the lease.
                 extend_lease($pdo, $config, $taskId);
             }
         } elseif (in_array($task['status'], ['done', 'failed', 'cancelled'], true)) {
-            // Geschlossene Aufgabe: die Antwort bleibt im Thread und die
-            // Aufgabe geht wieder auf "open" (wie ein Ticket). Die Versuche
-            // beginnen neu, damit die Aufgabe wieder übernommen werden kann.
-            $pdo->prepare("UPDATE tasks SET status = 'open', claim_id = NULL, lease_until = NULL, attempts = 0 WHERE id = ?")
+            // Closed task: the message stays in the thread and the task goes
+            // back to open (like a ticket). Attempts start again so the task
+            // can be claimed once more.
+            $pdo->prepare("UPDATE tasks SET status = 'open', claim_id = NULL, lease_until = NULL, waiting_since = NULL, waiting_for = NULL, waiting_by = NULL, attempts = 0 WHERE id = ?")
                 ->execute([$taskId]);
-        } elseif ($task['status'] === 'question') {
-            // Antwort auf eine Rückfrage öffnet die Aufgabe wieder. Sind alle
-            // Versuche verbraucht, kann sie niemand mehr übernehmen -> failed.
+        } elseif ($task['status'] === 'waiting') {
+            // Legacy answer path through add_message without claim_id: the task
+            // opens again. If all attempts are used nobody can claim it -> failed.
             $maxAttempts = (int)$config['max_attempts'];
             if ((int)$task['attempts'] >= $maxAttempts) {
                 $reason = "Question answered, but the task already used all attempts ({$maxAttempts} of {$maxAttempts}). It cannot be claimed again; create a new task instead.";
-                $pdo->prepare("UPDATE tasks SET status = 'failed', result = ? WHERE id = ?")
+                $pdo->prepare("UPDATE tasks SET status = 'failed', result = ?, claim_id = NULL, lease_until = NULL, waiting_since = NULL, waiting_for = NULL, waiting_by = NULL WHERE id = ?")
                     ->execute([$reason, $taskId]);
+                add_system_message($pdo, $taskId, $sender, 'fehlgeschlagen');
             } else {
-                $pdo->prepare("UPDATE tasks SET status = 'open' WHERE id = ?")->execute([$taskId]);
+                $pdo->prepare("UPDATE tasks SET status = 'open', claim_id = NULL, lease_until = NULL, waiting_since = NULL, waiting_for = NULL, waiting_by = NULL WHERE id = ?")->execute([$taskId]);
+                add_system_message($pdo, $taskId, $sender, 'Antwort erhalten');
             }
         }
 
@@ -484,7 +495,7 @@ function tool_add_message(PDO $pdo, array $config, array $client, array $args): 
         throw $e;
     }
 
-    $message = $pdo->prepare('SELECT id, agent, text, is_question, reply_to, created_at FROM messages WHERE id = ?');
+    $message = $pdo->prepare('SELECT id, agent, text, is_question, reply_to, is_system, created_at FROM messages WHERE id = ?');
     $message->execute([$messageId]);
     $row = $message->fetch();
 
@@ -492,6 +503,154 @@ function tool_add_message(PDO $pdo, array $config, array $client, array $args): 
 
     return [
         'message' => out_message($row, false),
+        'task' => out_task($task, $task['project_name'], true),
+    ];
+}
+
+function tool_set_waiting(PDO $pdo, array $config, array $client, array $args): array
+{
+    $taskId = arg_int($args, 'task_id', true);
+    $claimId = arg_str($args, 'claim_id', true, 64);
+    $question = arg_text($args, 'question', true, (int)$config['max_text_length']);
+    $waitingFor = arg_str($args, 'waiting_for', false, 100);
+
+    expire_leases($pdo, $config);
+
+    $task = load_task($pdo, $taskId);
+    if ($task === null) {
+        throw new ToolError("Unknown task: {$taskId}");
+    }
+    if ($task['status'] === 'waiting') {
+        throw new ToolError('Task is already waiting for an answer');
+    }
+    if ($task['status'] !== 'in_progress') {
+        throw new ToolError("Task is not in progress (status: {$task['status']})");
+    }
+    if ($task['claim_id'] === null || !hash_equals((string)$task['claim_id'], $claimId)) {
+        throw new ToolError('Invalid claim_id for this task');
+    }
+
+    $sender = resolve_agent_name($pdo, (string)$client['name']);
+
+    $pdo->beginTransaction();
+    try {
+        $pdo->prepare('INSERT INTO messages (task_id, agent, text, is_question, reply_to, is_system) VALUES (?, ?, ?, 1, NULL, 0)')
+            ->execute([$taskId, $sender, $question]);
+        $messageId = (int)$pdo->lastInsertId();
+
+        // The task waits for an answer. The lease ends, the claim_id stays so
+        // the answering agent can hand the task back to the same agent.
+        $st = $pdo->prepare("UPDATE tasks SET status = 'waiting', lease_until = NULL, waiting_since = NOW(), waiting_for = ?, waiting_by = ? WHERE id = ? AND status = 'in_progress' AND claim_id = ?");
+        $st->execute([$waitingFor === '' ? null : $waitingFor, (string)$client['name'], $taskId, $claimId]);
+        if ($st->rowCount() !== 1) {
+            throw new ToolError('Task changed in the meantime. Reload and try again.');
+        }
+        add_system_message($pdo, $taskId, $sender, 'wartet auf Antwort');
+
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
+    }
+
+    $message = $pdo->prepare('SELECT id, agent, text, is_question, reply_to, is_system, created_at FROM messages WHERE id = ?');
+    $message->execute([$messageId]);
+    $task = load_task($pdo, $taskId);
+
+    return [
+        'message' => out_message($message->fetch(), false),
+        'task' => out_task($task, $task['project_name'], true),
+    ];
+}
+
+function tool_answer_task(PDO $pdo, array $config, array $client, array $args): array
+{
+    $taskId = arg_int($args, 'task_id', true);
+    $text = arg_text($args, 'text', true, (int)$config['max_text_length']);
+    $from = arg_str($args, 'from', false, 100);
+
+    $actingToken = (string)$client['name'];
+    $sender = $from !== null && $from !== '' ? $from : resolve_agent_name($pdo, $actingToken);
+
+    return task_answer_waiting($pdo, $config, $taskId, $text, $sender, $actingToken);
+}
+
+/**
+ * Shared answer logic for the MCP tool answer_task and the overview page.
+ *
+ * actingToken is the token name of the calling agent, or null for the
+ * overview page (admin). The waiting agent itself may not answer its own
+ * question.
+ *
+ * @return array{message: array, task: array}
+ */
+function task_answer_waiting(PDO $pdo, array $config, int $taskId, string $text, string $sender, ?string $actingToken): array
+{
+    if (trim($text) === '') {
+        throw new ToolError('Parameter text must not be empty');
+    }
+    if (mcp_strlen($text) > (int)$config['max_text_length']) {
+        throw new ToolError('Parameter text is too long (maximum ' . (int)$config['max_text_length'] . ' characters)');
+    }
+    $sender = trim($sender) === '' ? 'Dev' : trim($sender);
+    if (mcp_strlen($sender) > 100) {
+        throw new ToolError('Parameter from is too long (maximum 100 characters)');
+    }
+
+    $task = load_task($pdo, $taskId);
+    if ($task === null) {
+        throw new ToolError("Unknown task: {$taskId}");
+    }
+    if ($task['status'] !== 'waiting') {
+        throw new ToolError("Task is not waiting for an answer (status: {$task['status']})");
+    }
+    $waitingBy = trim((string)($task['waiting_by'] ?? ''));
+    if ($actingToken !== null && $waitingBy !== '' && $waitingBy === $actingToken) {
+        throw new ToolError('The waiting agent cannot answer its own question');
+    }
+
+    $pdo->beginTransaction();
+    try {
+        // The answer replies to the newest question of this task, if there is one.
+        $st = $pdo->prepare('SELECT id FROM messages WHERE task_id = ? AND is_question = 1 AND is_system = 0 ORDER BY id DESC LIMIT 1');
+        $st->execute([$taskId]);
+        $questionId = $st->fetchColumn();
+        $replyTo = $questionId !== false ? (int)$questionId : null;
+
+        $pdo->prepare('INSERT INTO messages (task_id, agent, text, is_question, reply_to, is_system) VALUES (?, ?, ?, 0, ?, 0)')
+            ->execute([$taskId, $sender, $text, $replyTo]);
+        $messageId = (int)$pdo->lastInsertId();
+        add_system_message($pdo, $taskId, $sender, 'Antwort erhalten');
+
+        // With a claim_id the same agent continues (in_progress, fresh lease).
+        // Old waiting tasks without a claim open again so a worker can claim them.
+        if ($task['claim_id'] !== null) {
+            $upd = $pdo->prepare("UPDATE tasks SET status = 'in_progress', waiting_since = NULL, waiting_for = NULL, waiting_by = NULL, lease_until = DATE_ADD(NOW(), INTERVAL ? MINUTE) WHERE id = ? AND status = 'waiting'");
+            $upd->execute([(int)$config['lease_minutes'], $taskId]);
+        } else {
+            $upd = $pdo->prepare("UPDATE tasks SET status = 'open', waiting_since = NULL, waiting_for = NULL, waiting_by = NULL, lease_until = NULL WHERE id = ? AND status = 'waiting'");
+            $upd->execute([$taskId]);
+        }
+        if ($upd->rowCount() !== 1) {
+            throw new ToolError('Task changed in the meantime. Reload and try again.');
+        }
+
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
+    }
+
+    $message = $pdo->prepare('SELECT id, agent, text, is_question, reply_to, is_system, created_at FROM messages WHERE id = ?');
+    $message->execute([$messageId]);
+    $task = load_task($pdo, $taskId);
+
+    return [
+        'message' => out_message($message->fetch(), false),
         'task' => out_task($task, $task['project_name'], true),
     ];
 }
@@ -509,8 +668,11 @@ function tool_finish_task(PDO $pdo, array $config, array $client, array $args): 
     if ($task === null) {
         throw new ToolError("Unknown task: {$taskId}");
     }
-    if ($task['status'] !== 'claimed') {
-        throw new ToolError("Task is not claimed (status: {$task['status']})");
+    if ($task['status'] === 'waiting') {
+        throw new ToolError('Task is waiting for an answer. Wait for the answer before you finish it.');
+    }
+    if ($task['status'] !== 'in_progress') {
+        throw new ToolError("Task is not in progress (status: {$task['status']})");
     }
     if ($task['claim_id'] === null || !hash_equals((string)$task['claim_id'], $claimId)) {
         throw new ToolError('Invalid claim_id for this task');
@@ -521,17 +683,16 @@ function tool_finish_task(PDO $pdo, array $config, array $client, array $args): 
 
     $pdo->beginTransaction();
     try {
-        $finish = $pdo->prepare("UPDATE tasks SET status = ?, result = ?, claim_id = NULL, lease_until = NULL WHERE id = ? AND claim_id = ?");
+        $finish = $pdo->prepare("UPDATE tasks SET status = ?, result = ?, claim_id = NULL, lease_until = NULL, waiting_since = NULL, waiting_for = NULL, waiting_by = NULL WHERE id = ? AND status = 'in_progress' AND claim_id = ?");
         $finish->execute([$status, $result, $taskId, $claimId]);
         if ($finish->rowCount() !== 1) {
             throw new ToolError('Task changed in the meantime. Reload and try again.');
         }
 
-        // Das Ergebnis erscheint zusaetzlich als normale Nachricht im Thread,
-        // damit die Antwort als Sprechblase im Verlauf steht. Hat der Agent
-        // denselben Text direkt davor schon geschrieben (add_message), bleibt
-        // es bei dieser einen Nachricht.
-        $last = $pdo->prepare('SELECT id, agent, text FROM messages WHERE task_id = ? ORDER BY id DESC LIMIT 1');
+        // The result is also stored as a normal message in the thread so the
+        // answer shows up as a bubble. If the agent just posted the same text
+        // with add_message, no second message is added.
+        $last = $pdo->prepare('SELECT id, agent, text FROM messages WHERE task_id = ? AND is_system = 0 ORDER BY id DESC LIMIT 1');
         $last->execute([$taskId]);
         $lastMsg = $last->fetch();
         $alreadyPosted = $lastMsg !== false
@@ -539,9 +700,10 @@ function tool_finish_task(PDO $pdo, array $config, array $client, array $args): 
             && trim((string)$lastMsg['text']) === trim($result);
         if (!$alreadyPosted) {
             $replyTo = $lastMsg !== false ? (int)$lastMsg['id'] : null;
-            $pdo->prepare('INSERT INTO messages (task_id, agent, text, is_question, reply_to) VALUES (?, ?, ?, 0, ?)')
+            $pdo->prepare('INSERT INTO messages (task_id, agent, text, is_question, reply_to, is_system) VALUES (?, ?, ?, 0, ?, 0)')
                 ->execute([$taskId, $sender, $result, $replyTo]);
         }
+        add_system_message($pdo, $taskId, $sender, $ok ? 'erledigt' : 'fehlgeschlagen');
 
         $pdo->commit();
     } catch (Throwable $e) {
@@ -566,26 +728,36 @@ function tool_cancel_task(PDO $pdo, array $config, array $client, array $args): 
     if ($task === null) {
         throw new ToolError("Unknown task: {$taskId}");
     }
-    if (!in_array($task['status'], ['open', 'claimed', 'question'], true)) {
+    if (!in_array($task['status'], ['open', 'in_progress', 'waiting'], true)) {
         throw new ToolError("Cannot cancel a task in status '{$task['status']}'");
     }
 
-    // Eine übernommene Aufgabe darf nur der stornieren, der sie hat.
-    if ($task['status'] === 'claimed') {
+    // An in_progress task can only be cancelled by the agent that holds the claim.
+    if ($task['status'] === 'in_progress' || $claimId !== null) {
         if ($claimId === null) {
-            throw new ToolError('Task is claimed by another agent. Pass the claim_id of your own claim to cancel it.');
+            throw new ToolError('Task is in progress by another agent. Pass the claim_id of your own claim to cancel it.');
         }
         if ($task['claim_id'] === null || !hash_equals((string)$task['claim_id'], $claimId)) {
             throw new ToolError('Invalid claim_id for this task');
         }
-        $st = $pdo->prepare("UPDATE tasks SET status = 'cancelled', claim_id = NULL, lease_until = NULL WHERE id = ? AND status = 'claimed' AND claim_id = ?");
-        $st->execute([$taskId, $claimId]);
-    } else {
-        $st = $pdo->prepare("UPDATE tasks SET status = 'cancelled', claim_id = NULL, lease_until = NULL WHERE id = ? AND status IN ('open', 'question')");
-        $st->execute([$taskId]);
     }
-    if ($st->rowCount() !== 1) {
-        throw new ToolError('Task changed in the meantime. Reload and try again.');
+
+    $sender = resolve_agent_name($pdo, (string)$client['name']);
+
+    $pdo->beginTransaction();
+    try {
+        $st = $pdo->prepare("UPDATE tasks SET status = 'cancelled', claim_id = NULL, lease_until = NULL, waiting_since = NULL, waiting_for = NULL, waiting_by = NULL WHERE id = ? AND status = ?");
+        $st->execute([$taskId, $task['status']]);
+        if ($st->rowCount() !== 1) {
+            throw new ToolError('Task changed in the meantime. Reload and try again.');
+        }
+        add_system_message($pdo, $taskId, $sender, 'abgebrochen');
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
     }
 
     $task = load_task($pdo, $taskId);
@@ -600,22 +772,31 @@ function expire_leases(PDO $pdo, array $config): void
 {
     $maxAttempts = (int)$config['max_attempts'];
 
-    // Sperre abgelaufen und Versuche aufgebraucht -> failed.
+    // Lease expired and all attempts used -> failed.
     $pdo->prepare(
         "UPDATE tasks SET status = 'failed', result = COALESCE(result, 'Lease expired. Maximum attempts reached.'), claim_id = NULL, lease_until = NULL
-         WHERE status = 'claimed' AND lease_until IS NOT NULL AND lease_until < NOW() AND attempts >= ?"
+         WHERE status = 'in_progress' AND lease_until IS NOT NULL AND lease_until < NOW() AND attempts >= ?"
     )->execute([$maxAttempts]);
 
-    // Sperre abgelaufen -> zurück auf open.
+    // Lease expired -> back to open.
     $pdo->prepare(
         "UPDATE tasks SET status = 'open', claim_id = NULL, lease_until = NULL
-         WHERE status = 'claimed' AND lease_until IS NOT NULL AND lease_until < NOW()"
+         WHERE status = 'in_progress' AND lease_until IS NOT NULL AND lease_until < NOW()"
     )->execute();
+}
+
+/**
+ * Add a status line to the thread. agent is the trigger (agent name or Dev).
+ */
+function add_system_message(PDO $pdo, int $taskId, string $actor, string $event): void
+{
+    $pdo->prepare('INSERT INTO messages (task_id, agent, text, is_question, reply_to, is_system) VALUES (?, ?, ?, 0, NULL, 1)')
+        ->execute([$taskId, $actor, $event]);
 }
 
 function extend_lease(PDO $pdo, array $config, int $taskId): void
 {
-    $pdo->prepare("UPDATE tasks SET lease_until = DATE_ADD(NOW(), INTERVAL ? MINUTE) WHERE id = ? AND status = 'claimed'")
+    $pdo->prepare("UPDATE tasks SET lease_until = DATE_ADD(NOW(), INTERVAL ? MINUTE) WHERE id = ? AND status = 'in_progress'")
         ->execute([(int)$config['lease_minutes'], $taskId]);
 }
 
@@ -696,6 +877,7 @@ function out_message(array $m, bool $answered = false): array
         'agent' => $m['agent'],
         'text' => $m['text'],
         'is_question' => !empty($m['is_question']),
+        'is_system' => !empty($m['is_system'] ?? false),
         'reply_to' => $m['reply_to'] === null ? null : (int)$m['reply_to'],
         'answered' => $answered,
         'created_at' => $m['created_at'],
@@ -714,6 +896,8 @@ function out_task(array $t, ?string $projectName, bool $withClaim = false): arra
         'status' => $t['status'],
         'result' => $t['result'],
         'lease_until' => $t['lease_until'],
+        'waiting_since' => $t['waiting_since'] ?? null,
+        'waiting_for' => $t['waiting_for'] ?? null,
         'attempts' => (int)$t['attempts'],
         'created_at' => $t['created_at'],
         'updated_at' => $t['updated_at'],

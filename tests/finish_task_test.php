@@ -56,7 +56,7 @@ function tool(string $name, array $args, string $client = 'web'): array
 /** @return list<array<string, mixed>> */
 function thread(PDO $pdo, int $taskId): array
 {
-    $st = $pdo->prepare('SELECT id, agent, text, is_question, reply_to FROM messages WHERE task_id = ? ORDER BY id ASC');
+    $st = $pdo->prepare('SELECT id, agent, text, is_question, reply_to, is_system FROM messages WHERE task_id = ? AND is_system = 0 ORDER BY id ASC');
     $st->execute([$taskId]);
     return $st->fetchAll();
 }
@@ -103,9 +103,12 @@ check('finish message sender is display name', $last !== null && $last['agent'] 
 check('finish message text is result', $last !== null && $last['text'] === 'Alles geprüft, nichts zu tun.');
 check('finish message reply_to is previous message', $last !== null && (int)$last['reply_to'] === $prevId && (int)$last['is_question'] === 0);
 $got = tool('get_task', ['task_id' => $tid], 'web');
-$apiMsgs = $got['data']['messages'] ?? [];
+$apiMsgs = array_values(array_filter($got['data']['messages'] ?? [], static fn(array $m): bool => empty($m['is_system'])));
 $apiLast = $apiMsgs[count($apiMsgs) - 1] ?? null;
 check('get_task returns finish message', $apiLast !== null && $apiLast['agent'] === 'Buddy' && $apiLast['text'] === 'Alles geprüft, nichts zu tun.' && $apiLast['reply_to'] === $prevId);
+$apiAll = $got['data']['messages'] ?? [];
+$apiSys = array_values(array_filter($apiAll, static fn(array $m): bool => !empty($m['is_system'])));
+check('get_task returns status lines', count($apiSys) === 2 && $apiSys[0]['text'] === 'übernommen' && $apiSys[1]['text'] === 'erledigt');
 
 // --- finish_task without any previous message, ok=false ----------------------
 $task = tool('create_task', ['project' => 'website', 'title' => 'Ohne Vorgeschichte', 'body' => 'Bitte prüfen.', 'request_key' => 'ft-2']);
@@ -171,7 +174,7 @@ $claimId = (string)$claim['data']['task']['claim_id'];
 $bad = tool('finish_task', ['task_id' => $tid6, 'claim_id' => 'falsch', 'ok' => true, 'result' => 'Darf nicht ankommen.'], 'lokal');
 check('finish_task with wrong claim_id is rejected', !$bad['ok']);
 check('rejected finish_task adds no message', thread($pdo, $tid6) === []);
-check('rejected finish_task leaves task claimed', task_row($pdo, $tid6)['status'] === 'claimed' && task_row($pdo, $tid6)['result'] === null);
+check('rejected finish_task leaves task in progress', task_row($pdo, $tid6)['status'] === 'in_progress' && task_row($pdo, $tid6)['result'] === null);
 $good = tool('finish_task', ['task_id' => $tid6, 'claim_id' => $claimId, 'ok' => true, 'result' => 'Einmal.'], 'lokal');
 $again = tool('finish_task', ['task_id' => $tid6, 'claim_id' => $claimId, 'ok' => true, 'result' => 'Nochmal.'], 'lokal');
 check('second finish_task is rejected', $good['ok'] && !$again['ok']);
