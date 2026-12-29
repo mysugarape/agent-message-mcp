@@ -117,7 +117,7 @@ function tool_catalogue(): array
         ],
         [
             'name' => 'create_task',
-            'description' => 'Create a task in a project. The task is open immediately.',
+            'description' => 'Create a task (a thread) in a project. The task is open immediately. Create a new task only for new work. To answer a question, reply to a message or continue an existing task (also a closed one), use add_message with reply_to on that task instead.',
             'inputSchema' => [
                 'type' => 'object',
                 'properties' => [
@@ -147,7 +147,7 @@ function tool_catalogue(): array
         ],
         [
             'name' => 'get_task',
-            'description' => 'Get one task with all its messages. Marks all its messages as read for this token. Pass claim_id of your own claim to extend the lease.',
+            'description' => 'Get one task with all its messages (each with id, agent, text, is_question, reply_to, answered, created_at). Marks all its messages as read for this token. Pass claim_id of your own claim to extend the lease.',
             'inputSchema' => [
                 'type' => 'object',
                 'properties' => [
@@ -169,13 +169,14 @@ function tool_catalogue(): array
         ],
         [
             'name' => 'add_message',
-            'description' => 'Add a message to a task. The sender is your display name from the overview page, or your token name if none is set. With your claim_id: extends the lease. With is_question=true (needs claim_id): the task waits as "question" until answered. If an answered question already used all attempts, the task becomes failed.',
+            'description' => 'Add a message to a task (a thread). The sender is your display name from the overview page, or your token name if none is set. To answer a question or reply to a message, set reply_to to its message id; do not create a new task. A message without claim_id on a closed task (done, failed, cancelled) stays in the same thread and reopens the task as "open"; a message on a "question" task also reopens it. With your claim_id: extends the lease. With is_question=true (needs claim_id): the task waits as "question" until answered. If an answered question already used all attempts, the task becomes failed.',
             'inputSchema' => [
                 'type' => 'object',
                 'properties' => [
                     'task_id' => ['type' => 'integer', 'description' => 'Task id.'],
                     'text' => ['type' => 'string', 'description' => 'Message text.'],
                     'is_question' => ['type' => 'boolean', 'description' => 'true = question, needs your claim_id. The task waits as "question" until answered.'],
+                    'reply_to' => ['type' => 'integer', 'description' => 'Optional: id of the message this message answers or refers to. Must be a message of the same task. Use it to answer a question.'],
                     'claim_id' => ['type' => 'string', 'description' => 'Your own claim id from claim_task. Required for is_question, extends the lease.'],
                 ],
                 'required' => ['task_id', 'text'],
