@@ -3,8 +3,8 @@
 #
 # Läuft jede Minute. Holt eine offene Aufgabe, startet den Agenten mit dem
 # Prompt aus prompt.txt, schickt das Ergebnis mit finish_task zurück.
-# Stellen sich Rückfragen, endet der Lauf ohne finish_task; die Aufgabe bleibt
-# in "question". Jede Zeile landet in LOG_FILE.
+# Stellt der Agent eine Frage (set_waiting), endet der Lauf ohne finish_task;
+# die Aufgabe bleibt in "waiting". Jede Zeile landet in LOG_FILE.
 #
 # Exit-Codes: 0 = nichts zu tun oder Aufgabe erledigt/gemeldet,
 #             1 = Serverfehler (Aufgabe bleibt unangetastet bzw. Sperre läuft ab),
@@ -91,8 +91,8 @@ if ! mcp_call get_task "{\"task_id\": $task_id, \"claim_id\": \"$claim_id\"}"; t
         exit 1
     fi
     early_status=$(json_field "$MCP_TEXT" 'd["task"]["status"]')
-    if [ "$early_status" != "claimed" ]; then
-        log "Aufgabe #$task_id hat Status '$early_status' statt 'claimed' (z. B. storniert). Kein finish_task."
+    if [ "$early_status" != "in_progress" ]; then
+        log "Aufgabe #$task_id hat Status '$early_status' statt 'in_progress' (z. B. storniert). Kein finish_task."
         exit 0
     fi
     log "FEHLER Aufgabe #$task_id: Nachrichten mit claim_id nicht lesbar: $MCP_ERROR"
@@ -138,7 +138,7 @@ log "Aufgabe #$task_id geclaimt (Versuch $task_attempts, claim $claim_id), start
 agent_rc=$?
 log "Agent beendet mit Exit-Code $agent_rc (stderr/Protokoll: $run_log)"
 
-# 5. Status prüfen: Rückfrage oder Stornierung gewinnt.
+# 5. Status prüfen: waiting (question) oder Stornierung gewinnt.
 if ! mcp_call get_task "{\"task_id\": $task_id}"; then
     log "FEHLER Status von #$task_id lesen: $MCP_ERROR (Aufgabe bleibt claimed, Sperre läuft ab)"
     rm -f "$out_file"
@@ -146,13 +146,13 @@ if ! mcp_call get_task "{\"task_id\": $task_id}"; then
 fi
 status=$(json_field "$MCP_TEXT" 'd["task"]["status"]')
 
-if [ "$status" = "question" ]; then
-    log "Aufgabe #$task_id: Rückfrage gestellt, Aufgabe bleibt in question. Kein finish_task."
+if [ "$status" = "waiting" ]; then
+    log "Aufgabe #$task_id: wartet auf Antwort, Aufgabe bleibt in waiting. Kein finish_task."
     rm -f "$out_file"
     exit 0
 fi
-if [ "$status" != "claimed" ]; then
-    log "Aufgabe #$task_id hat Status '$status' statt 'claimed' (z. B. storniert). Kein finish_task."
+if [ "$status" != "in_progress" ]; then
+    log "Aufgabe #$task_id hat Status '$status' statt 'in_progress' (z. B. storniert). Kein finish_task."
     rm -f "$out_file"
     exit 0
 fi
