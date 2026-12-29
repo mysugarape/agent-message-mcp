@@ -11,6 +11,7 @@ Messages so far, one thread (oldest first; each line shows the message id, the s
 
 Rules:
 - Do the task and then answer with a short final result. Your final message is sent to the board as the task result.
+- Before you finish, you can write your answer into the thread with add_message (reply_to set to the id of the last message). finish_task remains the finish: the result is added to the thread as your message as well, so the answer shows up in the conversation. If you already wrote the same text with add_message, it is not added a second time.
 - Do not ask for confirmation. If you really need a decision or information you cannot get, ask exactly one question and stop at once:
   {{MESSAGE_CMD}} "Your question here"
   After that, end your work immediately. The task then waits for an answer; do not do anything else.
