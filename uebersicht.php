@@ -257,6 +257,13 @@ input[type=password]::placeholder, input[type=text]::placeholder { color: var(--
 .prose { white-space: pre-wrap; overflow-wrap: anywhere; }
 .result .prose { font-size: .92rem; margin: 0; }
 
+/* Geschlossene Aufgabe: Hinweis auf Weiterantworten */
+.reopen-hint {
+  margin: 12px 0 0; padding: 9px 12px; border-radius: var(--radius-sm);
+  font-size: .84rem; color: var(--muted);
+  background: var(--surface-2); border: 1px solid var(--border);
+}
+
 /* Aufklappbares */
 details.fold { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 10px; }
 details.fold > summary {
@@ -308,6 +315,22 @@ details.fold > summary .count { font-weight: 500; color: var(--faint); }
 .chat-turn.right .chat-bubble { background: var(--chat-right-bg); border-color: var(--chat-right-border); }
 .chat-turn.right.group-start .chat-bubble { border-top-right-radius: 5px; }
 .chat-text { margin: 0; font-size: .93rem; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat-tag {
+  display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 999px; line-height: 1.5;
+  font-size: .66rem; font-weight: 650; letter-spacing: .03em; white-space: nowrap;
+  background: var(--surface-2); color: var(--muted); border: 1px solid var(--border);
+}
+.chat-tag-q { background: var(--question-bg); color: var(--question-fg); border-color: transparent; }
+.chat-tag-a { background: var(--open-bg); color: var(--open-fg); border-color: transparent; }
+.chat-tag-ok { background: var(--done-bg); color: var(--done-fg); border-color: transparent; }
+.chat-quote {
+  display: flex; flex-direction: column; gap: 2px; min-width: 0;
+  margin: 0 0 8px; padding: 6px 10px; border-radius: 8px;
+  background: var(--surface-2); border-left: 3px solid var(--border-strong);
+}
+.chat-turn.right .chat-quote { background: var(--surface); }
+.chat-quote-label { font-size: .68rem; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.chat-quote-text { font-size: .84rem; line-height: 1.45; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (min-width: 720px) {
   .chat { gap: 5px; }
   .chat-turn.group-start { margin-top: 14px; }
@@ -613,6 +636,25 @@ function fmt(string $value): string
     return $value === '' ? '–' : $value;
 }
 
+/** Kurzer Auszug eines Nachrichtentextes für den Bezug (Zitat). */
+function chat_excerpt(string $text, int $max): string
+{
+    $flat = preg_replace('/\s+/u', ' ', trim($text));
+    if (is_string($flat)) {
+        $text = trim($flat);
+    }
+    if (function_exists('mb_strlen')) {
+        if (mb_strlen($text, 'UTF-8') > $max) {
+            return rtrim(mb_substr($text, 0, $max, 'UTF-8')) . '…';
+        }
+        return $text;
+    }
+    if (strlen($text) > $max) {
+        return rtrim(substr($text, 0, $max)) . '…';
+    }
+    return $text;
+}
+
 $shownTaskCount = 0;
 foreach ($shownProjects as $p) {
     $shownTaskCount += count($tasksByProject[(int)$p['id']] ?? []);
@@ -698,6 +740,7 @@ page_head('Übersicht');
     $status = (string)$task['status'];
     $statusLabel = VIEW_STATUSES[$status] ?? $status;
     $statusClass = isset(VIEW_STATUSES[$status]) ? 'st-' . $status : 'st-cancelled';
+    $taskClosed = in_array($status, ['done', 'failed', 'cancelled'], true);
     $msgs = $messagesByTask[$tid] ?? [];
 ?>
 <article class="task" aria-labelledby="task-<?= $tid ?>">
@@ -712,9 +755,12 @@ page_head('Übersicht');
 <span>Versuche: <?= (int)$task['attempts'] ?></span>
 <?php if ($task['lease_until'] !== null): ?><span>Sperre bis: <?= e((string)$task['lease_until']) ?></span><?php endif; ?>
 </p>
+<?php if ($taskClosed): ?>
+<p class="reopen-hint">Geschlossen – der Verlauf bleibt lesbar. Eine neue Nachricht im Thread öffnet die Aufgabe wieder auf „Offen“.</p>
+<?php endif; ?>
 <?php if ($task['result'] !== null && $task['result'] !== ''): ?>
 <div class="result">
-<span class="result-label">Ergebnis:</span>
+<span class="result-label"><?= $taskClosed ? 'Ergebnis:' : 'Letztes Ergebnis:' ?></span>
 <p class="prose"><?= e((string)$task['result']) ?></p>
 </div>
 <?php endif; ?>
@@ -729,6 +775,8 @@ page_head('Übersicht');
     $msgCount = count($msgs);
     // Erster Absender links, alle anderen rechts; Initialenfarbe je Absender.
     $senders = [];
+    $msgById = [];
+    $answeredIds = [];
     foreach ($msgs as $msg) {
         $senderName = trim((string)$msg['agent']);
         if ($senderName === '') {
@@ -737,11 +785,16 @@ page_head('Übersicht');
         if (!in_array($senderName, $senders, true)) {
             $senders[] = $senderName;
         }
+        $msgById[(int)$msg['id']] = $msg;
+        $replyRef = (int)($msg['reply_to'] ?? 0);
+        if ($replyRef > 0) {
+            $answeredIds[$replyRef] = true;
+        }
     }
     $prevAgent = null;
 ?>
 <details class="fold">
-<summary>Nachrichten <span class="count">(<?= $msgCount ?>)</span></summary>
+<summary>Chatverlauf <span class="count">(<?= $msgCount ?>)</span></summary>
 <div class="fold-body">
 <ol class="chat" aria-label="Nachrichten">
 <?php foreach ($msgs as $mi => $msg): ?>
@@ -758,6 +811,16 @@ page_head('Übersicht');
     $initial = function_exists('mb_substr')
         ? mb_strtoupper(mb_substr($agent, 0, 1, 'UTF-8'), 'UTF-8')
         : strtoupper(substr($agent, 0, 1));
+    $isQuestionMsg = !empty($msg['is_question']);
+    $isAnswered = isset($answeredIds[(int)$msg['id']]);
+    $replyTo = isset($msg['reply_to']) ? (int)$msg['reply_to'] : 0;
+    $replyTarget = $replyTo > 0 ? ($msgById[$replyTo] ?? null) : null;
+    $targetIsQuestion = $replyTarget !== null && !empty($replyTarget['is_question']);
+    $targetAgent = $replyTarget !== null ? trim((string)$replyTarget['agent']) : '';
+    if ($targetAgent === '') {
+        $targetAgent = 'Unbekannt';
+    }
+    $quoteText = $replyTarget !== null ? chat_excerpt((string)$replyTarget['text'], 240) : '';
     $turnClass = 'chat-turn ' . $side . ' tone-' . $tone . ($groupStart ? ' group-start' : '') . ($isLast ? ' latest' : '');
 ?>
 <li class="<?= e($turnClass) ?>">
@@ -765,10 +828,20 @@ page_head('Übersicht');
 <div class="chat-stack">
 <div class="chat-meta">
 <?php if ($groupStart): ?><span class="chat-name"><?= e($agent) ?></span><?php endif; ?>
+<?php if ($isQuestionMsg): ?><span class="chat-tag chat-tag-q">Frage</span><?php if ($isAnswered): ?><span class="chat-tag chat-tag-ok">Beantwortet</span><?php endif; ?><?php endif; ?>
+<?php if ($replyTo > 0): ?><span class="chat-tag chat-tag-a"><?= $targetIsQuestion ? 'Antwort auf Frage' : 'Antwort' ?></span><?php endif; ?>
 <span class="chat-time"><?= e((string)$msg['created_at']) ?></span>
 <?php if ($isLast): ?><span class="chat-latest">Neuester Stand</span><?php endif; ?>
 </div>
-<div class="chat-bubble"><p class="chat-text"><?= e((string)$msg['text']) ?></p></div>
+<div class="chat-bubble">
+<?php if ($replyTo > 0): ?>
+<div class="chat-quote">
+<span class="chat-quote-label"><?= $targetIsQuestion ? 'Frage' : 'Nachricht' ?> #<?= $replyTo ?><?= $replyTarget !== null ? ' von ' . e($targetAgent) : '' ?></span>
+<?php if ($quoteText !== ''): ?><span class="chat-quote-text"><?= e($quoteText) ?></span><?php endif; ?>
+</div>
+<?php endif; ?>
+<p class="chat-text"><?= e((string)$msg['text']) ?></p>
+</div>
 </div>
 <?php if ($side === 'right'): ?><span class="chat-avatar" aria-hidden="true"><?= e($initial) ?></span><?php endif; ?>
 </li>
