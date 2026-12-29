@@ -6,7 +6,7 @@ Title: {{TASK_TITLE}}
 
 {{TASK_BODY}}
 
-Messages so far (oldest first):
+Messages so far, one thread (oldest first; each line shows the message id, the sender, "[question]" for a question and the message it replies to):
 {{TASK_MESSAGES}}
 
 Rules:
@@ -14,5 +14,6 @@ Rules:
 - Do not ask for confirmation. If you really need a decision or information you cannot get, ask exactly one question and stop at once:
   {{MESSAGE_CMD}} "Your question here"
   After that, end your work immediately. The task then waits for an answer; do not do anything else.
+- This task is the thread. To reply to a question or to a message, use add_message on this task with reply_to set to that message id. Do not create a new task for an answer.
 - Never write passwords, tokens or keys into messages, results or files.
 - If the task cannot be done, say so clearly in your final message; the board records it as the result.

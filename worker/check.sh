@@ -98,7 +98,7 @@ if ! mcp_call get_task "{\"task_id\": $task_id, \"claim_id\": \"$claim_id\"}"; t
     log "FEHLER Aufgabe #$task_id: Nachrichten mit claim_id nicht lesbar: $MCP_ERROR"
     exit 1
 fi
-task_messages=$(json_field "$MCP_TEXT" '"\n".join("- %s (%s): %s" % (m["agent"], m["created_at"], m["text"].replace("\n", " ")) for m in d.get("messages", [])) or "(no messages yet)"' 2>/dev/null || echo "(messages unavailable)")
+task_messages=$(json_field "$MCP_TEXT" '"\n".join("- message %s from %s%s (reply_to: %s, %s): %s" % (m["id"], m["agent"], " [question]" if m.get("is_question") else "", m.get("reply_to") if m.get("reply_to") is not None else "-", m["created_at"], m["text"].replace("\n", " ")) for m in d.get("messages", [])) or "(no messages yet)"' 2>/dev/null || echo "(messages unavailable)")
 
 # 3. Prompt bauen.
 message_cmd="\"$SCRIPT_DIR/board.sh\" question $task_id $claim_id"
