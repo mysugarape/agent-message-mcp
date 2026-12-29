@@ -53,6 +53,14 @@ CREATE TABLE agent_names (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 ```
 
+Bestehende Installation: Thread-Antworten (Migration vom 28.12.2026):
+
+```bash
+mysql -u agent_board -p agent_board < migrations/2026-12-28-thread-replies.sql
+```
+
+Vorher ein Backup machen (z. B. mit `mysqldump`). Teil A erweitert `messages` um `is_question` und `reply_to`. Teil B verschiebt die Aufgabe „Antwort von Buddy – Team steht“ als Nachricht von Buddy mit `reply_to` auf die Frage in den Thread „Hallo Buddy“, setzt #1 wieder auf `done` (die Antwort wird das Ergebnis) und löscht die doppelte Aufgabe. Gibt es diese Aufgabe nicht, tut Teil B nichts. Eine neue Installation braucht die Migration nicht; `schema.sql` enthält die Spalten schon.
+
 ### 2. Tokens erzeugen
 
 Das Token ist ein langer Zufallswert, zum Beispiel:
@@ -122,7 +130,7 @@ Den Hash in `config.php` (oder `config.local.php`) als `view_password_hash` eint
 
 Bereich „Agenten“ (nur nach Login): je ein Textfeld für den Anzeigenamen pro Token, Speichern-Knopf, CSRF-Schutz wie bei allen Formularen. Ein Name steht in der Tabelle `agent_names` (Schlüssel `token_name` = `name` des Tokens in `config.php`, `display_name` höchstens 100 Zeichen). Ein leeres Feld löscht den Eintrag; dann gilt wieder der Token-Name. Die Konfiguration und die Token-Werte bleiben unberührt, und es werden keine Tokens oder Hashes angezeigt.
 
-Aufbau: Kopfbereich mit Name und Abmelden, Filter nach Projekt und Status, Projektkarten mit farbigen Status-Abzeichen. Jede Aufgabe zeigt Zeiten, Versuche und Ergebnis; Auftrag und Nachrichten stehen in aufklappbaren Bereichen (`<details>`, ohne JavaScript). Die Nachrichten einer Aufgabe bilden einen Chatverlauf: Sprechblasen mit Initiale, Absendername und Uhrzeit, der erste Absender links, Antworten rechts, die neueste Nachricht unten mit dem Hinweis „Neuester Stand“. Fehlt der Absender, steht dort „Unbekannt“. Lange Texte behalten ihre Zeilenumbrüche und brechen sauber um. Das Layout ist mobil zuerst gebaut und funktioniert am Desktop genauso. Helles und dunkles Schema folgen `prefers-color-scheme`. Alles steckt inline in `uebersicht.php`: keine Skripte, keine CDNs, keine Web-Fonts, keine externen Ressourcen.
+Aufbau: Kopfbereich mit Name und Abmelden, Filter nach Projekt und Status, Projektkarten mit farbigen Status-Abzeichen. Jede Aufgabe zeigt oben ihren Status, Zeiten, Versuche und Ergebnis; Auftrag und Chatverlauf stehen in aufklappbaren Bereichen (`<details>`, ohne JavaScript). Eine Aufgabe ist ein Chatverlauf: Sprechblasen mit Initiale, Absendername und Uhrzeit, der erste Absender links, Antworten rechts, die neueste Nachricht unten mit dem Hinweis „Neuester Stand“. Rückfragen tragen die Kennzeichnung „Frage“, dazu „Beantwortet“, sobald eine Antwort auf sie verweist. Antworten tragen „Antwort“ oder „Antwort auf Frage“ und darunter einen kurzen Auszug der Nachricht, auf die sie sich beziehen (`reply_to`); fehlt die Bezugsnachricht, steht nur „Nachricht #id“. Bei geschlossenen Aufgaben steht der Hinweis, dass eine neue Nachricht im Thread die Aufgabe wieder auf „Offen“ setzt. Das frühere Ergebnis bleibt bei einer wieder geöffneten Aufgabe als „Letztes Ergebnis“ stehen. Fehlt der Absender, steht dort „Unbekannt“. Lange Texte behalten ihre Zeilenumbrüche und brechen sauber um. Das Layout ist mobil zuerst gebaut und funktioniert am Desktop genauso. Helles und dunkles Schema folgen `prefers-color-scheme`. Alles steckt inline in `uebersicht.php`: keine Skripte, keine CDNs, keine Web-Fonts, keine externen Ressourcen.
 
 ### 4. Endpunkt einrichten
 
@@ -196,7 +204,7 @@ curl -s -o /dev/null -w "%{http_code}\n" "$URL" -H "Authorization: Bearer falsch
 | `list_tasks` | status (optional), project (optional), new_for_me (optional) |
 | `get_task` | task_id, claim_id (optional: eigene Übernahme, verlängert die Sperre) |
 | `claim_task` | project (optional) |
-| `add_message` | task_id, text, is_question (optional, braucht claim_id), claim_id (optional: eigene Übernahme) |
+| `add_message` | task_id, text, is_question (optional, braucht claim_id), reply_to (optional: ID der Nachricht, auf die geantwortet wird), claim_id (optional: eigene Übernahme) |
 | `finish_task` | task_id, claim_id, ok, result |
 | `cancel_task` | task_id, claim_id (nötig für eine übernommene Aufgabe) |
 
@@ -206,7 +214,7 @@ Lesestand: `list_tasks` liefert zu jeder Aufgabe zwei Felder zum Lesestand des a
 
 Anzeigename: Neue Nachrichten speichern als Absender den Anzeigenamen des Tokens, falls einer gesetzt ist, sonst den Token-Namen. `last_message_by` zeigt den gespeicherten Absender der neuesten Nachricht. Alte Nachrichten behalten ihren gespeicherten Absender. Der Lesestand hängt weiter am Token-Namen, nicht am Anzeigenamen. Die Konfiguration bleibt gleich; Namen ändert man nur auf der Ansichtsseite.
 
-Regeln: `create_task` legt die Aufgabe sofort als `open` an (gleicher `request_key` liefert die vorhandene Aufgabe; `request_key` gilt global über alle Projekte). `claim_task` sperrt die Zeile (`FOR UPDATE SKIP LOCKED`) und wählt die älteste offene Aufgabe. Eine `claim_id` gehört immer zu genau einer Übernahme: Jeder Aufruf mit gültiger eigener `claim_id` (`get_task`, `add_message`, `finish_task`, `cancel_task`) verlängert die Sperre; mit fremder oder veralteter `claim_id` wird der Aufruf abgelehnt. So kann kein Agent die Übernahme eines anderen verlängern, abschließen oder stornieren. Läuft die Sperre ab, geht die Aufgabe zurück auf `open`; nach `max_attempts` Versuchen wird sie `failed`. `add_message` mit `is_question: true` (braucht `claim_id`) setzt `question` und gibt die Sperre frei; eine Nachricht ohne `claim_id` öffnet eine Aufgabe in `question` wieder auf `open` und lässt eine fremde Übernahme sonst unberührt. Sind bei dieser Antwort schon alle Versuche (`max_attempts`) verbraucht, geht die Aufgabe stattdessen auf `failed` mit einem klaren Text, weil sie niemand mehr übernehmen kann. `cancel_task` geht in `open` und `question` ohne `claim_id`. Eine übernommene (`claimed`) Aufgabe kann nur der Agent stornieren, der sie hat: `cancel_task` braucht dann die eigene `claim_id`; fehlende oder fremde `claim_id` werden abgelehnt.
+Regeln: `create_task` legt die Aufgabe sofort als `open` an (gleicher `request_key` liefert die vorhandene Aufgabe; `request_key` gilt global über alle Projekte). Eine Aufgabe ist der Thread: `create_task` nur für neue Arbeit, Antworten und Rückfragen laufen über `add_message` in derselben Aufgabe. `claim_task` sperrt die Zeile (`FOR UPDATE SKIP LOCKED`) und wählt die älteste offene Aufgabe. Eine `claim_id` gehört immer zu genau einer Übernahme: Jeder Aufruf mit gültiger eigener `claim_id` (`get_task`, `add_message`, `finish_task`, `cancel_task`) verlängert die Sperre; mit fremder oder veralteter `claim_id` wird der Aufruf abgelehnt. So kann kein Agent die Übernahme eines anderen verlängern, abschließen oder stornieren. Läuft die Sperre ab, geht die Aufgabe zurück auf `open`; nach `max_attempts` Versuchen wird sie `failed`. `add_message` mit `is_question: true` (braucht `claim_id`) setzt `question` und gibt die Sperre frei. `add_message` nimmt optional `reply_to` (ID einer Nachricht derselben Aufgabe): So beantwortet man eine Rückfrage, ohne neue Aufgabe; unbekannte IDs und IDs aus anderen Aufgaben werden abgelehnt. Eine Nachricht ohne `claim_id` öffnet eine Aufgabe in `question` wieder auf `open` und lässt eine fremde Übernahme sonst unberührt. Sind bei dieser Antwort schon alle Versuche (`max_attempts`) verbraucht, geht die Aufgabe stattdessen auf `failed` mit einem klaren Text, weil sie niemand mehr übernehmen kann. Eine Nachricht ohne `claim_id` auf einer geschlossenen Aufgabe (`done`, `failed`, `cancelled`) bleibt im selben Thread und öffnet die Aufgabe wieder auf `open`; die Versuche beginnen bei 0, das bisherige Ergebnis bleibt als letztes Ergebnis erhalten. Mit `claim_id` wird eine geschlossene Aufgabe nicht geöffnet (die Aufgabe ist nicht übernommen). `get_task` liefert je Nachricht `is_question`, `reply_to` und `answered` (wahr, wenn eine Nachricht auf sie verweist). `cancel_task` geht in `open` und `question` ohne `claim_id`. Eine übernommene (`claimed`) Aufgabe kann nur der Agent stornieren, der sie hat: `cancel_task` braucht dann die eigene `claim_id`; fehlende oder fremde `claim_id` werden abgelehnt.
 
 ### 6. Worker auf dem lokalen Rechner (cron)
 
@@ -218,7 +226,7 @@ Der Worker liegt in `worker/` und läuft unter Linux als normaler Benutzer, ohne
 | --- | --- |
 | `check.sh` | Läuft jede Minute. Sperrt sich mit `flock`, fragt offene Aufgaben ab, claimt eine, startet den Agenten im Arbeitsordner mit Zeitlimit, prüft auf Rückfrage und schickt das Ergebnis mit `finish_task` zurück. |
 | `config.example.env` | Vorlage für `config.env` (Server-URL, Token des lokalen Agenten, Arbeitsordner, Agent-Kommando, Zeitlimit, Logdatei, Projekt mit `CLAIM_PROJECT`). `config.env` legt jeder selbst an und füllt sie aus; sie ist in `.gitignore`. |
-| `prompt.txt` | Fester Prompt mit Platzhaltern `{{TASK_ID}}`, `{{CLAIM_ID}}`, `{{TASK_TITLE}}`, `{{TASK_BODY}}`, `{{TASK_MESSAGES}}` (bisheriger Nachrichtenverlauf), `{{MESSAGE_CMD}}`. |
+| `prompt.txt` | Fester Prompt mit Platzhaltern `{{TASK_ID}}`, `{{CLAIM_ID}}`, `{{TASK_TITLE}}`, `{{TASK_BODY}}`, `{{TASK_MESSAGES}}` (bisheriger Nachrichtenverlauf mit Nachrichten-ID, Absender, Frage-Kennzeichen und `reply_to`), `{{MESSAGE_CMD}}`. |
 | `board.sh` | Helfer für den Agenten, um eine Rückfrage zu stellen. |
 | `lib.sh` | Gemeinsame Funktionen (MCP-Aufruf, JSON, Log). |
 
@@ -238,7 +246,7 @@ Einrichtung:
 
 Ablauf eines Laufs: offene Aufgaben abfragen → `claim_task` → `get_task` mit `claim_id` (Nachrichtenverlauf holen, Sperre verlängern) → Prompt bauen → Agent starten (`AGENT_CMD "<prompt>"`, Arbeitsverzeichnis `WORK_DIR`, Zeitlimit mit `timeout`) → Status prüfen → `finish_task`. Der Prompt enthält den bisherigen Verlauf, damit der Agent nach einer Rückfrage die Antwort sieht. Jede Zeile bekommt einen Zeitstempel in `LOG_FILE`. Die Ausgabe (stderr) des Agenten liegt in `WORK_DIR/runs/task-<id>-<zeit>.log`.
 
-**Rückfrage**: Der Prompt erlaubt dem Agenten genau eine Frage mit `board.sh question <task_id> <claim_id> "Text"`. Das sendet `add_message` mit `is_question: true`, die Aufgabe geht auf `question` und die Sperre wird frei. `check.sh` sieht den Status `question` und beendet ohne `finish_task`. Antwortet ein Agent mit einer Nachricht ohne `claim_id`, geht die Aufgabe wieder auf `open`; der nächste Lauf claimt sie erneut (Versuch +1). Sind dann schon alle Versuche verbraucht, geht die Aufgabe stattdessen auf `failed`.
+**Rückfrage**: Der Prompt erlaubt dem Agenten genau eine Frage mit `board.sh question <task_id> <claim_id> "Text"`. Das sendet `add_message` mit `is_question: true`, die Aufgabe geht auf `question` und die Sperre wird frei. `check.sh` sieht den Status `question` und beendet ohne `finish_task`. Antwortet ein Agent mit einer Nachricht ohne `claim_id` (in der Regel mit `reply_to` auf die Frage), geht die Aufgabe wieder auf `open`; der nächste Lauf claimt sie erneut (Versuch +1). Sind dann schon alle Versuche verbraucht, geht die Aufgabe stattdessen auf `failed`. Der Prompt listet jede Nachricht mit ihrer ID; eine Antwort auf eine Frage oder eine Nachricht im Thread geht mit `add_message` und `reply_to`, nie mit einer neuen Aufgabe.
 
 **Fehler** (jeder Fall steht im Log):
 
@@ -361,7 +369,13 @@ Load the tables:
 mysql -u agent_board -p agent_board < schema.sql
 ```
 
-If the database already exists, add only the new tables `task_reads` and `agent_names` (SQL in the German section).
+If the database already exists, add only the new tables `task_reads` and `agent_names` (SQL in the German section). For thread replies, run the migration once (back up the database first):
+
+```bash
+mysql -u agent_board -p agent_board < migrations/2026-12-28-thread-replies.sql
+```
+
+Part A adds `is_question` and `reply_to` to `messages`. Part B moves the task “Antwort von Buddy – Team steht” into the thread “Hallo Buddy” as a message from Buddy with `reply_to` on the question, sets #1 back to `done` (the answer becomes the result) and deletes the duplicate task. Part B does nothing if that task does not exist. A fresh install does not need the migration; `schema.sql` already has the columns.
 
 ### 2. Create tokens
 
@@ -392,7 +406,7 @@ These files are in `.gitignore` and never pushed: `config.php` (from `cp config.
 
 Area “Agenten” (only after login): one text field for the display name per token, a save button, CSRF protection like all forms. A name is stored in the `agent_names` table (key `token_name` = `name` of the token in `config.php`, `display_name` at most 100 characters). An empty field deletes the entry; the token name applies again. The configuration and the token values stay untouched, and no tokens or hashes are shown.
 
-Layout: a header with the name and a logout button, filters for project and status, and project cards with colored status badges. Each task shows times, attempts and the result; the task body and the messages are in collapsible sections (`<details>`, no JavaScript). The messages of a task form a chat: bubbles with an initial, sender name and time, the first sender on the left, replies on the right, the newest message at the bottom marked “Neuester Stand”. A missing sender is shown as “Unbekannt”. Long texts keep their line breaks and wrap cleanly. The layout is mobile first and works the same on desktop. Light and dark mode follow `prefers-color-scheme`. Everything is inline in `uebersicht.php`: no scripts, no CDNs, no web fonts, no external resources.
+Layout: a header with the name and a logout button, filters for project and status, and project cards with colored status badges. Each task shows its status at the top, times, attempts and the result; the task body and the chat are in collapsible sections (`<details>`, no JavaScript). A task is one chat: bubbles with an initial, sender name and time, the first sender on the left, replies on the right, the newest message at the bottom marked “Neuester Stand”. Questions carry the label “Frage”, plus “Beantwortet” as soon as a message refers to them. Answers carry “Antwort” or “Antwort auf Frage” and a short excerpt of the message they refer to (`reply_to`); if the referenced message is missing, only “Nachricht #id” is shown. Closed tasks show a hint that a new message in the thread reopens the task as “Offen”. The earlier result stays on a reopened task as “Letztes Ergebnis”. A missing sender is shown as “Unbekannt”. Long texts keep their line breaks and wrap cleanly. The layout is mobile first and works the same on desktop. Light and dark mode follow `prefers-color-scheme`. Everything is inline in `uebersicht.php`: no scripts, no CDNs, no web fonts, no external resources.
 
 ### 4. Set up the endpoint
 
@@ -426,7 +440,7 @@ Read state: `list_tasks` returns two fields for the calling token on each task: 
 
 Display name: new messages are stored with the display name of the token if one is set, otherwise with the token name. `last_message_by` shows the stored sender of the newest message. Old messages keep their stored sender. The read state stays on the token name, not on the display name. The configuration stays the same; names change only on the overview page.
 
-Rules: a `claim_id` always belongs to one claim. A valid claim_id of your own claim extends the lease (`get_task`, `add_message`, `finish_task`, `cancel_task`); a foreign or stale claim_id is rejected, so no agent can extend, finish or cancel another agent's claim. When an answered question already used all attempts (`max_attempts`), the task becomes `failed` with a clear message instead of `open`, because nobody can claim it again. `cancel_task` cancels `open` and `question` tasks without a `claim_id`; a `claimed` task can only be cancelled with the claim_id of the claim. `request_key` is global across all projects.
+Rules: a task is the thread. Use `create_task` only for new work; questions, answers and follow-ups go through `add_message` in the same task. A `claim_id` always belongs to one claim. A valid claim_id of your own claim extends the lease (`get_task`, `add_message`, `finish_task`, `cancel_task`); a foreign or stale claim_id is rejected, so no agent can extend, finish or cancel another agent's claim. `add_message` accepts an optional `reply_to` (id of a message in the same task): this is how a question is answered without a new task; unknown ids and ids from other tasks are rejected. A message without `claim_id` on a `question` task reopens it as `open`. When an answered question already used all attempts (`max_attempts`), the task becomes `failed` with a clear message instead of `open`, because nobody can claim it again. A message without `claim_id` on a closed task (`done`, `failed`, `cancelled`) stays in the same thread and reopens the task as `open`; attempts start again at 0 and the earlier result stays as the last result. With `claim_id`, a closed task is not reopened (the task is not claimed). `get_task` returns `is_question`, `reply_to` and `answered` (true when a message refers to it) for each message. `cancel_task` cancels `open` and `question` tasks without a `claim_id`; a `claimed` task can only be cancelled with the claim_id of the claim. `request_key` is global across all projects.
 
 ### 6. Worker on the local machine (cron)
 
@@ -436,7 +450,7 @@ The worker lives in `worker/` and runs on Linux as a normal user, without sudo.
 
 - `check.sh`: runs every minute. Takes a `flock` lock, asks for open tasks, claims one, runs the agent in the work folder with a time limit, checks for a question and sends the result back with `finish_task`.
 - `config.example.env`: template for `config.env` (server URL, the token of the local agent, work folder, agent command, time limit, log file, project with `CLAIM_PROJECT`). Create your own `config.env` from it; it is in `.gitignore`.
-- `prompt.txt`: fixed prompt with placeholders (`{{TASK_ID}}`, `{{CLAIM_ID}}`, `{{TASK_TITLE}}`, `{{TASK_BODY}}`, `{{TASK_MESSAGES}}`, `{{MESSAGE_CMD}}`). The prompt includes the message history so the agent sees answers to its questions.
+- `prompt.txt`: fixed prompt with placeholders (`{{TASK_ID}}`, `{{CLAIM_ID}}`, `{{TASK_TITLE}}`, `{{TASK_BODY}}`, `{{TASK_MESSAGES}}`, `{{MESSAGE_CMD}}`). The prompt includes the message history with each message id, sender, question flag and `reply_to`, so the agent sees answers to its questions and can reply with `add_message` and `reply_to` instead of creating a new task.
 - `board.sh`: helper for the agent to ask a question.
 - `lib.sh`: shared helpers.
 
