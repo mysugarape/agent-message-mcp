@@ -16,10 +16,13 @@ CREATE TABLE tasks (
     request_key  VARCHAR(190) NOT NULL,
     title        VARCHAR(255) NOT NULL,
     body         MEDIUMTEXT NOT NULL,
-    status       ENUM('open','claimed','question','done','failed','cancelled') NOT NULL DEFAULT 'open',
+    status       ENUM('open','in_progress','waiting','done','failed','cancelled') NOT NULL DEFAULT 'open',
     result       MEDIUMTEXT NULL,
     claim_id     CHAR(36) NULL,
     lease_until  DATETIME NULL,
+    waiting_since DATETIME NULL,
+    waiting_for  VARCHAR(100) NULL,
+    waiting_by   VARCHAR(100) NULL,
     attempts     TINYINT UNSIGNED NOT NULL DEFAULT 0,
     created_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -35,6 +38,8 @@ CREATE TABLE tasks (
 -- is_question: 1 = Rückfrage. reply_to: ID der Nachricht, auf die geantwortet
 -- wird (gleiche Aufgabe, per Werkzeug geprüft; kein Fremdschlüssel, damit
 -- Löschen einer Aufgabe sauber kaskadiert).
+-- is_system: 1 = Statuszeile (übernommen, wartet auf Antwort, Antwort erhalten,
+-- erledigt, abgebrochen); agent ist dann der Auslöser.
 CREATE TABLE messages (
     id          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     task_id     INT UNSIGNED NOT NULL,
@@ -42,6 +47,7 @@ CREATE TABLE messages (
     text        MEDIUMTEXT NOT NULL,
     is_question TINYINT(1) NOT NULL DEFAULT 0,
     reply_to    BIGINT UNSIGNED NULL,
+    is_system   TINYINT(1) NOT NULL DEFAULT 0,
     created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
     KEY idx_messages_task (task_id, id),
