@@ -18,10 +18,12 @@ header('X-Frame-Options: DENY');
 header('Referrer-Policy: no-referrer');
 header("Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
 
+require_once __DIR__ . '/tools.php';
+
 const VIEW_STATUSES = [
     'open' => 'Offen',
-    'claimed' => 'In Arbeit',
-    'question' => 'Rückfrage',
+    'in_progress' => 'In Arbeit',
+    'waiting' => 'Wartet auf Antwort',
     'done' => 'Erledigt',
     'failed' => 'Fehlgeschlagen',
     'cancelled' => 'Storniert',
@@ -196,13 +198,14 @@ a:hover { text-decoration: underline; }
 /* Formularfelder */
 .field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .field-label { font-size: .72rem; font-weight: 650; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
-select, input[type=password], input[type=text] {
+select, input[type=password], input[type=text], textarea {
   font: inherit; font-size: .92rem; width: 100%; min-height: 40px; padding: 8px 12px;
   color: var(--text); background: var(--surface-2); border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
 }
 select { padding-right: 32px; }
-input[type=password], input[type=text] { background: var(--surface); }
-input[type=password]::placeholder, input[type=text]::placeholder { color: var(--faint); }
+input[type=password], input[type=text], textarea { background: var(--surface); }
+input[type=password]::placeholder, input[type=text]::placeholder, textarea::placeholder { color: var(--faint); }
+textarea { resize: vertical; min-height: 66px; line-height: 1.5; }
 
 /* Filterleiste */
 .toolbar { padding: 14px 16px; margin-bottom: 16px; }
@@ -211,6 +214,40 @@ input[type=password]::placeholder, input[type=text]::placeholder { color: var(--
 .filter-actions { display: flex; align-items: center; gap: 8px; }
 @media (max-width: 639px) { .filter-actions .btn { flex: 1; } }
 .summary { margin: 10px 0 0; font-size: .82rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* Status tabs with counters */
+.status-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 0; }
+.status-tab {
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px;
+  font-size: .78rem; font-weight: 620; color: var(--muted); background: var(--surface-2);
+  border: 1px solid var(--border); white-space: nowrap;
+}
+.status-tab:hover { color: var(--text); border-color: var(--border-strong); text-decoration: none; }
+.status-tab.active { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+.status-count { font-variant-numeric: tabular-nums; opacity: .8; }
+
+/* Waiting queue on top */
+.queue-panel { padding: 16px 18px; margin-bottom: 16px; }
+.queue-title { margin: 0 0 4px; font-size: .82rem; font-weight: 650; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.queue-empty { margin: 4px 0 0; font-size: .88rem; color: var(--muted); }
+.queue-list { display: flex; flex-direction: column; gap: 14px; margin-top: 10px; }
+.queue-item { padding: 12px 14px; border-radius: var(--radius-sm); background: var(--surface-2); border: 1px solid var(--border); }
+.queue-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.queue-task { font-size: .95rem; font-weight: 650; color: var(--text); }
+.queue-meta { font-size: .76rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.queue-question {
+  margin: 8px 0 10px; padding: 8px 11px; border-left: 3px solid var(--question-fg); border-radius: 8px;
+  background: var(--surface); font-size: .9rem; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.queue-form { display: flex; flex-direction: column; gap: 6px; }
+.queue-form .btn { align-self: flex-start; }
+
+/* Stuck marker in the list */
+.stuck-tag {
+  display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 999px; line-height: 1.6;
+  font-size: .64rem; font-weight: 650; letter-spacing: .03em; white-space: nowrap;
+  background: var(--failed-bg); color: var(--failed-fg);
+}
 
 /* Arbeitsfläche: Liste + Verlauf */
 .workspace { display: block; }
@@ -317,8 +354,8 @@ input[type=password]::placeholder, input[type=text]::placeholder { color: var(--
 }
 .badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .9; }
 .badge.st-open { --st-bg: var(--open-bg); --st-fg: var(--open-fg); }
-.badge.st-claimed { --st-bg: var(--claimed-bg); --st-fg: var(--claimed-fg); }
-.badge.st-question { --st-bg: var(--question-bg); --st-fg: var(--question-fg); }
+.badge.st-in_progress { --st-bg: var(--claimed-bg); --st-fg: var(--claimed-fg); }
+.badge.st-waiting { --st-bg: var(--question-bg); --st-fg: var(--question-fg); }
 .badge.st-done { --st-bg: var(--done-bg); --st-fg: var(--done-fg); }
 .badge.st-failed { --st-bg: var(--failed-bg); --st-fg: var(--failed-fg); }
 .badge.st-cancelled { --st-bg: var(--cancelled-bg); --st-fg: var(--cancelled-fg); }
@@ -416,6 +453,16 @@ details.fold > summary:hover { color: var(--text); border-color: var(--border-st
   .chat-text { font-size: .93rem; }
 }
 
+/* System lines in the thread */
+.chat-system { display: flex; justify-content: center; margin: 10px 0; list-style: none; }
+.chat-system-text {
+  display: inline-flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 4px 6px;
+  padding: 2px 12px; border-radius: 999px; font-size: .74rem; color: var(--muted);
+  background: var(--surface-2); border: 1px solid var(--border); text-align: center;
+}
+.chat-system-text strong { color: var(--text); font-weight: 650; }
+.chat-system-time { font-size: .68rem; color: var(--faint); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
 /* Leere Zustände, Fehler, Hinweise */
 .empty {
   margin: 0; padding: 26px 18px; text-align: center; color: var(--muted); font-size: .92rem;
@@ -506,6 +553,7 @@ if (empty($_SESSION['csrf']) || !is_string($_SESSION['csrf'])) {
 $loggedIn = !empty($_SESSION['view_ok']);
 $loginError = '';
 $agentError = '';
+$answerError = '';
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     $action = (string)($_POST['action'] ?? '');
@@ -536,6 +584,38 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         http_response_code(401);
         $loginError = 'Falsches Passwort.';
         usleep(300000);
+    } elseif ($action === 'answer_task') {
+        if (!$loggedIn) {
+            http_response_code(403);
+            $loginError = 'Bitte zuerst anmelden.';
+        } else {
+            $taskId = isset($_POST['task_id']) && ctype_digit((string)$_POST['task_id']) ? (int)$_POST['task_id'] : 0;
+            $text = is_string($_POST['text'] ?? null) ? trim((string)$_POST['text']) : '';
+            if ($taskId <= 0) {
+                http_response_code(400);
+                $answerError = 'Ungültige Anfrage.';
+            } elseif ($text === '') {
+                http_response_code(400);
+                $answerError = 'Bitte eine Antwort eingeben.';
+            } else {
+                try {
+                    $pdoAnswer = db($config);
+                    // Admin answer from the overview page: sender is Dev.
+                    task_answer_waiting($pdoAnswer, $config, $taskId, $text, 'Dev', null);
+                    header('Location: uebersicht.php?answered=' . $taskId . '#task-' . $taskId, true, 303);
+                    exit;
+                } catch (ToolError $ex) {
+                    http_response_code(400);
+                    $answerError = str_contains($ex->getMessage(), 'too long')
+                        ? 'Die Antwort ist zu lang.'
+                        : 'Antwort konnte nicht gespeichert werden. Die Aufgabe wartet nicht (mehr) auf Antwort.';
+                } catch (Throwable $ex) {
+                    http_response_code(500);
+                    $answerError = 'Antwort konnte nicht gespeichert werden.';
+                    error_log('agent-board: uebersicht answer task error: ' . $ex->getMessage());
+                }
+            }
+        }
     } elseif ($action === 'save_agents') {
         if (!$loggedIn) {
             http_response_code(403);
@@ -633,6 +713,11 @@ $messagesByTask = [];
 $agentNames = [];
 $filterProject = 0;
 $filterStatus = '';
+$queueTasks = [];
+$queueMessagesByTask = [];
+$statusCounts = [];
+$totalCount = 0;
+$dbNow = '';
 
 try {
     $pdo = db($config);
@@ -646,6 +731,7 @@ try {
     }
 
     $projects = $pdo->query('SELECT * FROM projects ORDER BY name ASC')->fetchAll();
+    $dbNow = (string)$pdo->query('SELECT NOW()')->fetchColumn();
 
     $projectIds = array_map(static fn(array $p): int => (int)$p['id'], $projects);
 
@@ -657,6 +743,46 @@ try {
     }
     if (isset($_GET['status']) && is_string($_GET['status']) && array_key_exists($_GET['status'], VIEW_STATUSES)) {
         $filterStatus = $_GET['status'];
+    }
+
+    // Counters per status for the tabs. They respect the project filter only.
+    $countSql = 'SELECT status, COUNT(*) AS c FROM tasks';
+    $countParams = [];
+    if ($filterProject > 0) {
+        $countSql .= ' WHERE project_id = ?';
+        $countParams[] = $filterProject;
+    }
+    $countSql .= ' GROUP BY status';
+    $st = $pdo->prepare($countSql);
+    $st->execute($countParams);
+    $statusCounts = array_fill_keys(array_keys(VIEW_STATUSES), 0);
+    foreach ($st->fetchAll() as $countRow) {
+        $key = (string)$countRow['status'];
+        if (isset($statusCounts[$key])) {
+            $statusCounts[$key] = (int)$countRow['c'];
+        }
+        $totalCount += (int)$countRow['c'];
+    }
+
+    // Waiting queue on top: all waiting tasks (project filter applies).
+    $queueSql = "SELECT t.*, p.name AS project_name FROM tasks t JOIN projects p ON p.id = t.project_id WHERE t.status = 'waiting'";
+    $queueParams = [];
+    if ($filterProject > 0) {
+        $queueSql .= ' AND t.project_id = ?';
+        $queueParams[] = $filterProject;
+    }
+    $queueSql .= ' ORDER BY COALESCE(t.waiting_since, t.updated_at) ASC, t.id ASC';
+    $st = $pdo->prepare($queueSql);
+    $st->execute($queueParams);
+    $queueTasks = $st->fetchAll();
+    $queueIds = array_map(static fn(array $t): int => (int)$t['id'], $queueTasks);
+    if ($queueIds !== []) {
+        $placeholders = implode(',', array_fill(0, count($queueIds), '?'));
+        $st = $pdo->prepare("SELECT * FROM messages WHERE task_id IN ({$placeholders}) ORDER BY id ASC");
+        $st->execute($queueIds);
+        foreach ($st->fetchAll() as $msg) {
+            $queueMessagesByTask[(int)$msg['task_id']][] = $msg;
+        }
     }
 
     // Sortierung nach letzter Aktivität: neueste Nachricht, sonst letzte Änderung.
@@ -815,6 +941,10 @@ if ($filterProject > 0) {
 if ($filterStatus !== '') {
     $filterQuery['status'] = $filterStatus;
 }
+$tabQuery = [];
+if ($filterProject > 0) {
+    $tabQuery['project'] = $filterProject;
+}
 
 // Aktive Unterhaltung in der Liste (CSS :has + :target, kein JavaScript).
 $activeCss = '';
@@ -847,6 +977,58 @@ page_head('Übersicht', $activeCss);
 <?php if ($dbError !== ''): ?>
 <div class="panel" style="padding:16px"><p class="error-box" style="margin:0" role="alert"><?= e($dbError) ?></p></div>
 <?php else: ?>
+<?php if (isset($_GET['answered']) && ctype_digit((string)$_GET['answered'])): ?>
+<p class="saved-note" role="status">Antwort gespeichert.</p>
+<?php endif; ?>
+
+<section class="panel queue-panel" aria-labelledby="queue-title">
+<h2 class="queue-title" id="queue-title">Wartet auf Antwort <span class="status-count"><?= count($queueTasks) ?></span></h2>
+<?php if ($answerError !== ''): ?><p class="error-text" role="alert"><?= e($answerError) ?></p><?php endif; ?>
+<?php if ($queueTasks === []): ?>
+<p class="queue-empty">Keine offenen Fragen. Aufgaben, die auf eine Antwort warten, erscheinen hier.</p>
+<?php else: ?>
+<div class="queue-list">
+<?php foreach ($queueTasks as $qt): ?>
+<?php
+    $qtid = (int)$qt['id'];
+    $qmsgs = $queueMessagesByTask[$qtid] ?? [];
+    $qText = '';
+    for ($qi = count($qmsgs) - 1; $qi >= 0; $qi--) {
+        if (!empty($qmsgs[$qi]['is_question']) && empty($qmsgs[$qi]['is_system'])) {
+            $qText = (string)$qmsgs[$qi]['text'];
+            break;
+        }
+    }
+    if ($qText === '') {
+        for ($qi = count($qmsgs) - 1; $qi >= 0; $qi--) {
+            if (empty($qmsgs[$qi]['is_system'])) {
+                $qText = (string)$qmsgs[$qi]['text'];
+                break;
+            }
+        }
+    }
+    $qFor = trim((string)($qt['waiting_for'] ?? ''));
+    $qSince = fmt((string)($qt['waiting_since'] ?? $qt['updated_at']));
+?>
+<article class="queue-item" id="wait-<?= $qtid ?>">
+<div class="queue-head">
+<a class="queue-task" href="uebersicht.php?open=<?= $qtid ?>#task-<?= $qtid ?>">#<?= $qtid ?> <?= e((string)$qt['title']) ?></a>
+<span class="queue-meta"><?= e((string)$qt['project_name']) ?> · seit <?= e($qSince) ?><?= $qFor !== '' ? ' · wartet auf ' . e($qFor) : '' ?></span>
+</div>
+<?php if ($qText !== ''): ?><blockquote class="queue-question"><?= e($qText) ?></blockquote><?php endif; ?>
+<form class="queue-form" method="post" action="uebersicht.php">
+<input type="hidden" name="action" value="answer_task">
+<input type="hidden" name="csrf" value="<?= e($_SESSION['csrf']) ?>">
+<input type="hidden" name="task_id" value="<?= $qtid ?>">
+<label class="field-label" for="answer-<?= $qtid ?>">Antwort als Dev</label>
+<textarea id="answer-<?= $qtid ?>" name="text" rows="2" required placeholder="Antwort in den Thread schreiben …"></textarea>
+<button class="btn" type="submit">Antwort senden</button>
+</form>
+</article>
+<?php endforeach; ?>
+</div>
+<?php endif; ?>
+</section>
 
 <section class="panel toolbar" aria-label="Filter">
 <form class="filters" method="get" action="uebersicht.php">
@@ -874,6 +1056,13 @@ page_head('Übersicht', $activeCss);
 </div>
 </form>
 <p class="summary"><?= $shownTaskCount ?> <?= $shownTaskCount === 1 ? 'Unterhaltung' : 'Unterhaltungen' ?></p>
+<nav class="status-tabs" aria-label="Status">
+<a class="status-tab<?= $filterStatus === '' ? ' active' : '' ?>" href="<?= e('uebersicht.php' . ($tabQuery !== [] ? '?' . http_build_query($tabQuery) : '') . '#liste') ?>">Alle <span class="status-count"><?= $totalCount ?></span></a>
+<?php foreach (VIEW_STATUSES as $key => $label): ?>
+<?php $tabParams = $tabQuery; $tabParams['status'] = $key; ?>
+<a class="status-tab<?= $filterStatus === $key ? ' active' : '' ?>" href="<?= e('uebersicht.php?' . http_build_query($tabParams) . '#liste') ?>"><?= e($label) ?> <span class="status-count"><?= (int)($statusCounts[$key] ?? 0) ?></span></a>
+<?php endforeach; ?>
+</nav>
 </section>
 
 <?php if ($tasks === []): ?>
@@ -899,13 +1088,22 @@ Andere Filter wählen oder <a href="uebersicht.php">alle anzeigen</a>.
     $statusLabel = VIEW_STATUSES[$status] ?? $status;
     $statusClass = isset(VIEW_STATUSES[$status]) ? 'st-' . $status : 'st-cancelled';
     $msgs = $messagesByTask[$tid] ?? [];
-    $lastMsg = $msgs !== [] ? $msgs[count($msgs) - 1] : null;
+    $lastContent = null;
+    for ($li = count($msgs) - 1; $li >= 0; $li--) {
+        if (empty($msgs[$li]['is_system'])) {
+            $lastContent = $msgs[$li];
+            break;
+        }
+    }
+    $lastMsg = $lastContent ?? ($msgs !== [] ? $msgs[count($msgs) - 1] : null);
     $lastAgent = $lastMsg !== null ? trim((string)$lastMsg['agent']) : '';
     if ($lastAgent === '') {
         $lastAgent = $lastMsg !== null ? 'Unbekannt' : '';
     }
     $preview = $lastMsg !== null ? chat_excerpt((string)$lastMsg['text'], 140) : 'Noch keine Nachrichten';
     $convTone = $lastMsg !== null ? (crc32($lastAgent) % 4) : 0;
+    // Derived state: in_progress with an expired lease (no own DB status).
+    $isStuck = $status === 'in_progress' && $task['lease_until'] !== null && (string)$task['lease_until'] < $dbNow;
     $convClass = 'conv tone-' . $convTone . (isset($newTasks[$tid]) ? ' unread' : '') . ($tid === $firstTaskId ? ' is-default' : '');
 ?>
 <li>
@@ -919,6 +1117,7 @@ Andere Filter wählen oder <a href="uebersicht.php">alle anzeigen</a>.
 <span class="conv-preview"><?= e($preview) ?></span>
 <span class="conv-meta">
 <span class="badge <?= e($statusClass) ?>"><?= e($statusLabel) ?></span>
+<?php if ($isStuck): ?><span class="stuck-tag" title="In Arbeit, aber die Übernahme ist abgelaufen">liegen geblieben</span><?php endif; ?>
 <span class="conv-project"><?= e((string)$task['project_name']) ?></span>
 <?php if (isset($newTasks[$tid])): ?><span class="conv-new">Neu</span><?php endif; ?>
 </span>
@@ -940,7 +1139,15 @@ Andere Filter wählen oder <a href="uebersicht.php">alle anzeigen</a>.
     $taskClosed = in_array($status, ['done', 'failed', 'cancelled'], true);
     $msgs = $messagesByTask[$tid] ?? [];
     $msgCount = count($msgs);
-    $lastMsg = $msgCount > 0 ? $msgs[$msgCount - 1] : null;
+    $lastContent = null;
+    for ($li = $msgCount - 1; $li >= 0; $li--) {
+        if (empty($msgs[$li]['is_system'])) {
+            $lastContent = $msgs[$li];
+            break;
+        }
+    }
+    $lastMsg = $lastContent ?? ($msgCount > 0 ? $msgs[$msgCount - 1] : null);
+    $threadStuck = $status === 'in_progress' && $task['lease_until'] !== null && (string)$task['lease_until'] < $dbNow;
     $lastAgent = $lastMsg !== null ? trim((string)$lastMsg['agent']) : '';
     if ($lastAgent === '') {
         $lastAgent = $lastMsg !== null ? 'Unbekannt' : '';
@@ -975,6 +1182,11 @@ Andere Filter wählen oder <a href="uebersicht.php">alle anzeigen</a>.
 <span>Angelegt: <?= e(fmt((string)$task['created_at'])) ?></span>
 <span>Versuche: <?= (int)$task['attempts'] ?></span>
 <?php if ($task['lease_until'] !== null): ?><span>Sperre bis: <?= e((string)$task['lease_until']) ?></span><?php endif; ?>
+<?php if ($threadStuck): ?><span class="stuck-tag">liegen geblieben</span><?php endif; ?>
+<?php if ($status === 'waiting'): ?>
+<span>Wartet seit: <?= e(fmt((string)($task['waiting_since'] ?? $task['updated_at']))) ?></span>
+<?php if (trim((string)($task['waiting_for'] ?? '')) !== ''): ?><span>Wartet auf: <?= e((string)$task['waiting_for']) ?></span><?php endif; ?>
+<?php endif; ?>
 </p>
 <p class="reply-hint<?= $taskClosed ? ' is-closed' : '' ?>">
 <?php if ($taskClosed): ?>
@@ -1003,7 +1215,12 @@ Offen für Antworten – neue Nachrichten bleiben in diesem Thread.
     $senders = [];
     $msgById = [];
     $answeredIds = [];
+    $lastRegularId = 0;
     foreach ($msgs as $msg) {
+        if (!empty($msg['is_system'])) {
+            continue;
+        }
+        $lastRegularId = (int)$msg['id'];
         $senderName = trim((string)$msg['agent']);
         if ($senderName === '') {
             $senderName = 'Unbekannt';
@@ -1026,11 +1243,15 @@ Offen für Antworten – neue Nachrichten bleiben in diesem Thread.
     if ($agent === '') {
         $agent = 'Unbekannt';
     }
+    if (!empty($msg['is_system'])): ?>
+<li class="chat-system"><span class="chat-system-text"><strong><?= e($agent) ?></strong> <?= e((string)$msg['text']) ?><span class="chat-system-time"><?= e((string)$msg['created_at']) ?></span></span></li>
+<?php continue; endif; ?>
+<?php
     $senderIndex = (int)array_search($agent, $senders, true);
     $side = (count($senders) > 1 && $senderIndex > 0) ? 'right' : 'left';
     $tone = $senderIndex % 4;
     $groupStart = ($agent !== $prevAgent);
-    $isLast = ($mi === $msgCount - 1);
+    $isLast = ((int)$msg['id'] === $lastRegularId);
     $initial = sender_initial($agent);
     $isQuestionMsg = !empty($msg['is_question']);
     $isAnswered = isset($answeredIds[(int)$msg['id']]);

@@ -169,13 +169,25 @@ $pdo->exec("INSERT INTO messages (task_id, agent, text, is_question, reply_to, c
     ({$tid3}, 'Buddy', 'Antwort mit Bezug auf andere Aufgabe', 0, {$q1id}, '2026-12-28 10:15:00')");
 tool('cancel_task', ['task_id' => $tid3]);
 
-// Task 5: failed. Task 6: claimed (with lease).
+// Task 5: failed. Task 6: in_progress (with future lease).
 $t5 = tool('create_task', ['project' => 'archiv', 'title' => 'Fehlgeschlagen', 'body' => 'B', 'request_key' => 'ui-5']);
 $tid5 = (int)$t5['task']['id'];
 $pdo->exec("UPDATE tasks SET status = 'failed', result = 'Ging schief.' WHERE id = {$tid5}");
 $t6 = tool('create_task', ['project' => 'archiv', 'title' => 'In Arbeit', 'body' => 'B', 'request_key' => 'ui-6']);
 $tid6 = (int)$t6['task']['id'];
-$pdo->exec("UPDATE tasks SET status = 'claimed', claim_id = 'abc', lease_until = '2030-01-01 00:00:00', updated_at = '2026-01-01 00:00:00' WHERE id = {$tid6}");
+$pdo->exec("UPDATE tasks SET status = 'in_progress', claim_id = 'abc', lease_until = '2030-01-01 00:00:00', updated_at = '2026-01-01 00:00:00' WHERE id = {$tid6}");
+
+// Task 7: waiting for an answer (shown in the queue on top).
+$t7 = tool('create_task', ['project' => 'website', 'title' => 'Wartende Frage', 'body' => 'B', 'request_key' => 'ui-7']);
+$tid7 = (int)$t7['task']['id'];
+$pdo->exec("UPDATE tasks SET status = 'in_progress', claim_id = 'abc7', lease_until = '2030-01-01 00:00:00' WHERE id = {$tid7}");
+$w7 = tool('set_waiting', ['task_id' => $tid7, 'claim_id' => 'abc7', 'question' => 'Welche Farbe soll der Button haben?', 'waiting_for' => 'Dev'], 'lokal');
+$q7id = (int)$w7['message']['id'];
+
+// Task 8: in_progress with expired lease -> derived "liegen geblieben".
+$t8 = tool('create_task', ['project' => 'website', 'title' => 'Liegen geblieben', 'body' => 'B', 'request_key' => 'ui-8']);
+$tid8 = (int)$t8['task']['id'];
+$pdo->exec("UPDATE tasks SET status = 'in_progress', claim_id = 'stuck', lease_until = '2020-01-01 00:00:00', updated_at = '2026-01-01 00:00:00' WHERE id = {$tid8}");
 
 // --- anonymous access -------------------------------------------------------
 $anon = req('GET', $base, null, $jarAnon);
@@ -203,6 +215,9 @@ $fresh = req('GET', $base, null, $jar2);
 $noLogin = req('POST', $base, ['action' => 'save_agents', 'csrf' => csrf($fresh['body']), 'display_name' => ['web' => 'X']], $jar2);
 check('save_agents without login is 403', $noLogin['status'] === 403 && str_contains($noLogin['body'], 'Bitte zuerst anmelden'));
 check('save_agents without login changes nothing', (string)$pdo->query("SELECT display_name FROM agent_names WHERE token_name = 'web'")->fetchColumn() === 'Buffy');
+$noLoginAnswer = req('POST', $base, ['action' => 'answer_task', 'csrf' => csrf($fresh['body']), 'task_id' => $tid7, 'text' => 'Heimliche Antwort.'], $jar2);
+check('answer_task without login is 403', $noLoginAnswer['status'] === 403 && str_contains($noLoginAnswer['body'], 'Bitte zuerst anmelden'));
+check('answer_task without login changes nothing', (string)$pdo->query("SELECT status FROM tasks WHERE id = {$tid7}")->fetchColumn() === 'waiting');
 
 // --- logged in page (first visit records the seen state) ---------------------
 $page = req('GET', $base, null, $jarAnon);
@@ -229,7 +244,10 @@ check('design link and code styles', str_contains($html, '.chat-text a {') && st
 
 // Conversation list: one item per task, preview, status, project, time.
 check('list header', str_contains($html, '<h2 class="panel-title">Unterhaltungen</h2>'));
-check('list summary', str_contains($html, '6 Unterhaltungen'));
+check('list summary', str_contains($html, '8 Unterhaltungen'));
+check('status tabs with counters', str_contains($html, 'class="status-tabs"') && preg_match('/class="status-tab[^"]*"[^>]*>Alle <span class="status-count">8<\/span>/', $html) === 1 && preg_match('/class="status-tab[^"]*"[^>]*>Wartet auf Antwort <span class="status-count">1<\/span>/', $html) === 1 && preg_match('/class="status-tab[^"]*"[^>]*>In Arbeit <span class="status-count">2<\/span>/', $html) === 1);
+check('queue panel on top', str_contains($html, 'class="panel queue-panel"') && str_contains($html, 'id="queue-title">Wartet auf Antwort') && str_contains($html, '#' . $tid7 . ' Wartende Frage') && str_contains($html, 'Welche Farbe soll der Button haben?') && str_contains($html, 'Antwort als Dev') && str_contains($html, 'name="action" value="answer_task"') && str_contains($html, 'name="task_id" value="' . $tid7 . '"') && str_contains($html, 'name="text"'));
+check('queue is above the toolbar', strpos($html, 'queue-panel') < strpos($html, 'class="panel toolbar"'));
 $c1 = conv($html, $tid1);
 check('conv item exists', $c1 !== '');
 check('conv title and preview', str_contains($c1, 'Hallo Buddy') && str_contains($c1, 'Team steht.'));
@@ -237,7 +255,12 @@ check('conv status badge done', str_contains($c1, 'badge st-done') && str_contai
 check('conv project and time', str_contains($c1, 'conv-project">website<') && preg_match('/\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/', $c1) === 1);
 check('conv avatar initial', preg_match('/conv-avatar" aria-hidden="true">B<\/span>/', $c1) === 1);
 $c6 = conv($html, $tid6);
-check('conv without messages', str_contains($c6, 'Noch keine Nachrichten') && str_contains($c6, 'conv-avatar" aria-hidden="true">#</span>') && str_contains($c6, 'badge st-claimed'));
+check('conv without messages', str_contains($c6, 'Noch keine Nachrichten') && str_contains($c6, 'conv-avatar" aria-hidden="true">#</span>') && str_contains($c6, 'badge st-in_progress'));
+check('conv in_progress with future lease is not stuck', !str_contains($c6, 'stuck-tag'));
+$c7 = conv($html, $tid7);
+check('conv waiting badge', str_contains($c7, 'badge st-waiting') && str_contains($c7, 'Wartet auf Antwort') && !str_contains($c7, 'stuck-tag'));
+$c8 = conv($html, $tid8);
+check('conv stuck marker derived', str_contains($c8, 'badge st-in_progress') && str_contains($c8, 'class="stuck-tag"') && str_contains($c8, 'liegen geblieben'));
 check('first visit has no unread marker', !str_contains($html, 'class="conv-new"') && !str_contains($html, ' unread"'));
 
 // Sorting by last activity: the task with the newest message comes first.
@@ -256,6 +279,7 @@ check('task1 shows done badge', str_contains($a1html, 'badge st-done') && str_co
 check('task1 header last writer and time', str_contains($a1html, 'Zuletzt: Buddy · ') && str_contains($a1html, 'Projekt: website'));
 check('task1 closed hint', str_contains($a1html, 'reply-hint is-closed') && str_contains($a1html, 'öffnet die Aufgabe wieder auf „Offen“'));
 check('task1 result not duplicated as box', !str_contains($a1html, 'class="result"') && !str_contains($a1html, 'Ergebnis:'));
+check('task1 status lines in thread', substr_count($a1html, 'class="chat-system"') === 5 && str_contains($a1html, '<strong>Buddy</strong> übernommen') && str_contains($a1html, '<strong>Buddy</strong> wartet auf Antwort') && str_contains($a1html, '<strong>Buffy</strong> Antwort erhalten') && str_contains($a1html, '<strong>Buddy</strong> erledigt') && preg_match('/class="chat-system".*?chat-system-time">\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}</su', $a1html) === 1);
 check('task1 finish result appears once as bubble', substr_count($a1html, 'Team steht.') === 1 && preg_match('/<li class="chat-turn left tone-\d+ group-start latest">.*?<p class="chat-text">Team steht\.<\/p>/su', $a1html) === 1);
 check('task1 finish message quotes previous answer', str_contains($a1html, 'chat-quote-label">Nachricht #' . (int)$a1['message']['id'] . ' von Buffy<'));
 check('task1 has one chat', substr_count($a1html, '<ol class="chat"') === 1);
@@ -304,8 +328,13 @@ $a5html = article($html, $tid5);
 check('task5 failed card', $a5html !== '' && str_contains($a5html, 'badge st-failed') && str_contains($a5html, 'Fehlgeschlagen') && str_contains($a5html, 'reply-hint is-closed'));
 check('task5 legacy failed result box still shown', str_contains($a5html, 'class="result"') && str_contains($a5html, 'Ergebnis:') && str_contains($a5html, 'Ging schief.'));
 $a6html = article($html, $tid6);
-check('task6 claimed card', $a6html !== '' && str_contains($a6html, 'badge st-claimed') && str_contains($a6html, 'In Arbeit') && str_contains($a6html, 'Sperre bis: 2030-01-01 00:00:00'));
+check('task6 in_progress card', $a6html !== '' && str_contains($a6html, 'badge st-in_progress') && str_contains($a6html, 'In Arbeit') && str_contains($a6html, 'Sperre bis: 2030-01-01 00:00:00'));
 check('task6 empty thread state', str_contains($a6html, 'Noch keine Nachrichten') && !str_contains($a6html, '<ol class="chat"'));
+$a7html = article($html, $tid7);
+check('task7 waiting card', $a7html !== '' && str_contains($a7html, 'badge st-waiting') && str_contains($a7html, 'Wartet auf Antwort') && str_contains($a7html, 'Wartet seit:') && str_contains($a7html, 'Wartet auf: Dev'));
+check('task7 question and system line', str_contains($a7html, 'Welche Farbe soll der Button haben?') && str_contains($a7html, 'chat-tag-q">Frage<') && str_contains($a7html, '<strong>Buddy</strong> wartet auf Antwort'));
+$a8html = article($html, $tid8);
+check('task8 stuck in thread header', $a8html !== '' && str_contains($a8html, 'badge st-in_progress') && str_contains($a8html, 'class="stuck-tag"') && str_contains($a8html, 'liegen geblieben'));
 
 // Display name form.
 check('agents form prefilled', str_contains($html, 'name="display_name[web]" value="Buffy"') && str_contains($html, 'name="display_name[lokal]" value="Buddy"'));
@@ -319,12 +348,16 @@ $onlyCancelled = req('GET', $base . '?status=cancelled', null, $jarAnon);
 check('filter status=cancelled', str_contains($onlyCancelled['body'], 'Kaputte Referenz</h2>') && !str_contains($onlyCancelled['body'], 'Hallo Buddy</h2>'));
 $websiteId = (int)$pdo->query("SELECT id FROM projects WHERE name = 'website'")->fetchColumn();
 $onlyProject = req('GET', $base . '?project=' . $websiteId, null, $jarAnon);
-check('filter project', str_contains($onlyProject['body'], 'Hallo Buddy</h2>') && !str_contains($onlyProject['body'], 'Fehlgeschlagen</h2>') && str_contains($onlyProject['body'], '4 Unterhaltungen'));
+check('filter project', str_contains($onlyProject['body'], 'Hallo Buddy</h2>') && !str_contains($onlyProject['body'], 'Fehlgeschlagen</h2>') && str_contains($onlyProject['body'], '6 Unterhaltungen'));
+$onlyProgress = req('GET', $base . '?status=in_progress', null, $jarAnon);
+check('filter status=in_progress', str_contains($onlyProgress['body'], 'Liegen geblieben</h2>') && str_contains($onlyProgress['body'], 'In Arbeit</h2>') && !str_contains($onlyProgress['body'], 'Hallo Buddy</h2>') && str_contains($onlyProgress['body'], 'selected>In Arbeit'));
+$onlyWaiting = req('GET', $base . '?status=waiting', null, $jarAnon);
+check('filter status=waiting', str_contains($onlyWaiting['body'], 'Wartende Frage</h2>') && !str_contains($onlyWaiting['body'], 'Hallo Buddy</h2>') && str_contains($onlyWaiting['body'], 'selected>Wartet auf Antwort'));
 $none = req('GET', $base . '?status=failed&project=' . $websiteId, null, $jarAnon);
 check('filter without hits', str_contains($none['body'], 'Keine Unterhaltungen für diesen Filter') && str_contains($none['body'], 'alle anzeigen'));
 check('filter without hits has no workspace', !str_contains($none['body'], 'class="workspace"'));
 $invalidFilter = req('GET', $base . '?project=9999&status=bogus', null, $jarAnon);
-check('invalid filters ignored', str_contains($invalidFilter['body'], '6 Unterhaltungen'));
+check('invalid filters ignored', str_contains($invalidFilter['body'], '8 Unterhaltungen'));
 check('filter values selected', str_contains(req('GET', $base . '?project=' . $websiteId . '&status=done', null, $jarAnon)['body'], 'value="' . $websiteId . '" selected'));
 
 // --- unread marker (session based) -------------------------------------------
@@ -341,7 +374,34 @@ check('unread marker clears when opened', $opened['status'] === 200 && !str_cont
 $fourth = req('GET', $base, null, $jarAnon);
 check('opened thread stays read', !str_contains(conv($fourth['body'], $tid3), 'conv-new'));
 $badOpen = req('GET', $base . '?open=999999', null, $jarAnon);
-check('invalid open id ignored', $badOpen['status'] === 200 && str_contains($badOpen['body'], '6 Unterhaltungen'));
+check('invalid open id ignored', $badOpen['status'] === 200 && str_contains($badOpen['body'], '8 Unterhaltungen'));
+
+// --- answer a waiting task from the overview (sender Dev) --------------------
+$emptyAnswer = req('POST', $base, ['action' => 'answer_task', 'csrf' => $pageCsrf, 'task_id' => $tid7, 'text' => '   '], $jarAnon);
+check('empty answer is 400', $emptyAnswer['status'] === 400 && str_contains($emptyAnswer['body'], 'Bitte eine Antwort eingeben'));
+$wrongTaskAnswer = req('POST', $base, ['action' => 'answer_task', 'csrf' => $pageCsrf, 'task_id' => $tid1, 'text' => 'Nicht wartend.'], $jarAnon);
+check('answer on non-waiting task is 400', $wrongTaskAnswer['status'] === 400 && str_contains($wrongTaskAnswer['body'], 'wartet nicht (mehr) auf Antwort'));
+$answerPost = req('POST', $base, ['action' => 'answer_task', 'csrf' => $pageCsrf, 'task_id' => $tid7, 'text' => 'Blau, bitte.'], $jarAnon);
+check('answer redirects', $answerPost['status'] === 303 && str_contains($answerPost['headers'], 'Location: uebersicht.php?answered=' . $tid7 . '#task-' . $tid7));
+$row7 = $pdo->query("SELECT * FROM tasks WHERE id = {$tid7}")->fetch();
+check('answer returns task to in_progress', $row7['status'] === 'in_progress' && $row7['waiting_since'] === null && $row7['waiting_for'] === null && $row7['waiting_by'] === null && $row7['claim_id'] === 'abc7' && $row7['lease_until'] > date('Y-m-d H:i:s'));
+$st = $pdo->prepare('SELECT agent, text, reply_to, is_system FROM messages WHERE task_id = ? ORDER BY id ASC');
+$st->execute([$tid7]);
+$msgs7 = $st->fetchAll();
+$lastRegular = null;
+foreach ($msgs7 as $m7) {
+    if (empty($m7['is_system'])) {
+        $lastRegular = $m7;
+    }
+}
+$lastSystem = $msgs7[count($msgs7) - 1] ?? null;
+check('overview answer stored as Dev message with reply_to', $lastRegular !== null && $lastRegular['agent'] === 'Dev' && $lastRegular['text'] === 'Blau, bitte.' && (int)$lastRegular['reply_to'] === $q7id);
+check('overview answer writes system line', $lastSystem !== null && $lastSystem['agent'] === 'Dev' && $lastSystem['text'] === 'Antwort erhalten' && (int)$lastSystem['is_system'] === 1);
+$afterAnswer = req('GET', $base . '?answered=' . $tid7 . '&open=' . $tid7, null, $jarAnon);
+check('answer saved note', $afterAnswer['status'] === 200 && str_contains($afterAnswer['body'], 'Antwort gespeichert.'));
+check('answered task no longer waits', str_contains(conv($afterAnswer['body'], $tid7), 'badge st-in_progress') && str_contains($afterAnswer['body'], 'Keine offenen Fragen.') && !str_contains($afterAnswer['body'], 'class="queue-item"'));
+$a7after = article($afterAnswer['body'], $tid7);
+check('answered thread shows Dev and status line', str_contains($a7after, 'chat-name">Dev<') && str_contains($a7after, 'Blau, bitte.') && str_contains($a7after, '<strong>Dev</strong> Antwort erhalten') && str_contains($a7after, 'chat-tag-a">Antwort auf Frage<'));
 
 // --- save_agents CSRF and save ----------------------------------------------
 $noCsrf = req('POST', $base, ['action' => 'save_agents', 'csrf' => 'falsch', 'display_name' => ['web' => 'Neu']], $jarAnon);
