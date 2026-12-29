@@ -4,8 +4,10 @@ declare(strict_types=1);
 /**
  * Agent-Board: Ansichtsseite (uebersicht.php).
  *
- * Reine Ansicht: Projekte, Aufgaben und Nachrichten. Dazu nach Login der
- * Bereich "Agenten" für Anzeigenamen. Zugriff nur mit Passwort (Hash aus config.php).
+ * Reine Ansicht: Projekte, Aufgaben und Nachrichten als Chat-Übersicht. Dazu
+ * nach Login der Bereich "Agenten" für Anzeigenamen. Zugriff nur mit Passwort
+ * (Hash aus config.php). Kein JavaScript: die Auswahl der Unterhaltung läuft
+ * über Anker (#task-ID) und CSS.
  */
 
 $config = require __DIR__ . '/config.php';
@@ -58,7 +60,7 @@ function agent_token_names(array $config): array
     return $names;
 }
 
-function page_head(string $title): void
+function page_head(string $title, string $extraCss = ''): void
 {
     header('Content-Type: text/html; charset=utf-8');
     ?>
@@ -69,37 +71,41 @@ function page_head(string $title): void
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#f2f4f8" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0e1319" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f3f4f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0c1016" media="(prefers-color-scheme: dark)">
 <title><?= e($title) ?> – Agent-Board</title>
 <style>
 :root {
   color-scheme: light dark;
   --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --bg: #f2f4f8;
+  --bg: #f3f4f7;
   --surface: #ffffff;
-  --surface-2: #f7f9fc;
-  --text: #151b23;
-  --muted: #5b6878;
-  --faint: #8492a3;
-  --border: #e1e6ee;
-  --border-strong: #ccd4df;
-  --accent: #2b57d6;
-  --accent-hover: #2146b5;
+  --surface-2: #f7f8fa;
+  --surface-3: #eef0f4;
+  --text: #141a22;
+  --muted: #5c6877;
+  --faint: #8a95a5;
+  --border: #e4e7ee;
+  --border-strong: #cfd5e0;
+  --accent: #2f5fe0;
+  --accent-hover: #234cc0;
   --accent-soft: #eaf0ff;
   --on-accent: #ffffff;
-  --shadow: 0 1px 2px rgba(16, 24, 40, .05), 0 10px 28px -20px rgba(16, 24, 40, .28);
-  --radius: 16px;
-  --radius-sm: 10px;
+  --shadow: 0 1px 2px rgba(16, 24, 40, .04), 0 12px 32px -24px rgba(16, 24, 40, .35);
+  --radius: 20px;
+  --radius-sm: 12px;
   --open-bg: #e6eeff;     --open-fg: #1c46bf;
   --claimed-bg: #fdf0d3;  --claimed-fg: #825200;
   --question-bg: #f0e6ff; --question-fg: #6126b5;
   --done-bg: #dff3e6;     --done-fg: #13603a;
   --failed-bg: #fce4e4;   --failed-fg: #ad2424;
   --cancelled-bg: #eaeef3; --cancelled-fg: #475261;
-  --chat-left-bg: #ffffff;  --chat-left-border: #e1e6ee;
-  --chat-right-bg: #e9f0ff; --chat-right-border: #cfdcfa;
+  --chat-bg: #f6f7fa;
+  --chat-left-bg: #ffffff;  --chat-left-border: #e3e7ef;
+  --chat-right-bg: #e7efff; --chat-right-border: #cfdcfb;
+  --quote-bg: rgba(20, 26, 34, .04);
+  --code-bg: rgba(20, 26, 34, .07);
   --av0-bg: #dbe6ff; --av0-fg: #2146b5;
   --av1-bg: #f7e8cb; --av1-fg: #7a5200;
   --av2-bg: #d8efe3; --av2-fg: #156040;
@@ -107,27 +113,31 @@ function page_head(string $title): void
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0e1319;
-    --surface: #161d26;
-    --surface-2: #1b232e;
-    --text: #e7edf4;
-    --muted: #97a5b6;
-    --faint: #718095;
-    --border: #26303d;
-    --border-strong: #354252;
-    --accent: #7a9dff;
-    --accent-hover: #93b0ff;
-    --accent-soft: #1b2947;
+    --bg: #0c1016;
+    --surface: #151b24;
+    --surface-2: #1a212c;
+    --surface-3: #202836;
+    --text: #e8edf4;
+    --muted: #98a5b6;
+    --faint: #6f7d90;
+    --border: #242e3b;
+    --border-strong: #33404f;
+    --accent: #7ea2ff;
+    --accent-hover: #96b4ff;
+    --accent-soft: #1a2745;
     --on-accent: #0b1220;
-    --shadow: 0 1px 2px rgba(0, 0, 0, .35), 0 12px 30px -22px rgba(0, 0, 0, .8);
+    --shadow: 0 1px 2px rgba(0, 0, 0, .35), 0 14px 34px -24px rgba(0, 0, 0, .9);
     --open-bg: #1b2b4f;     --open-fg: #b9cbff;
     --claimed-bg: #3d2f12;  --claimed-fg: #ffd489;
     --question-bg: #33204f; --question-fg: #ddc2ff;
     --done-bg: #143627;     --done-fg: #a2e1ba;
     --failed-bg: #44201f;   --failed-fg: #ffb5b1;
     --cancelled-bg: #27313d; --cancelled-fg: #bcc7d5;
-    --chat-left-bg: #1b232e;  --chat-left-border: #2b3645;
-    --chat-right-bg: #1c2b4a; --chat-right-border: #2e4270;
+    --chat-bg: #111720;
+    --chat-left-bg: #1a222d;  --chat-left-border: #28323f;
+    --chat-right-bg: #1d2c4c; --chat-right-border: #2e4373;
+    --quote-bg: rgba(255, 255, 255, .05);
+    --code-bg: rgba(255, 255, 255, .09);
     --av0-bg: #22355f; --av0-fg: #b9cbff;
     --av1-bg: #3d2f12; --av1-fg: #ffd489;
     --av2-bg: #143627; --av2-fg: #a2e1ba;
@@ -146,98 +156,163 @@ body {
   font-feature-settings: "cv11", "ss01";
   -webkit-font-smoothing: antialiased;
 }
-.shell { width: 100%; max-width: 980px; margin: 0 auto; padding: 20px 16px 56px; }
-@media (min-width: 720px) { .shell { padding: 36px 28px 72px; } }
+.shell { width: 100%; max-width: 1180px; margin: 0 auto; padding: 18px 14px 56px; }
+@media (min-width: 720px) { .shell { padding: 28px 24px 64px; } }
 
 a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
 
 /* Kopfbereich */
-.topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 22px; }
+.topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
 .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .brand-mark {
-  flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px;
-  background: var(--accent); color: var(--on-accent); font-weight: 700; font-size: 1.05rem; letter-spacing: -.02em;
+  flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px;
+  background: var(--accent); color: var(--on-accent); font-weight: 700; font-size: 1rem; letter-spacing: -.02em;
 }
 .brand-text { min-width: 0; }
-.topbar h1 { margin: 0; font-size: 1.15rem; font-weight: 650; letter-spacing: -.015em; line-height: 1.25; }
-.brand-sub { margin: 1px 0 0; font-size: .8rem; color: var(--muted); }
+.topbar h1 { margin: 0; font-size: 1.1rem; font-weight: 650; letter-spacing: -.015em; line-height: 1.25; }
+.brand-sub { margin: 1px 0 0; font-size: .78rem; color: var(--muted); }
 
 /* Flächen */
 .panel {
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
-  box-shadow: var(--shadow); padding: 18px;
+  box-shadow: var(--shadow);
 }
-@media (min-width: 720px) { .panel { padding: 22px; } }
 
 /* Buttons */
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  font: inherit; font-size: .9rem; font-weight: 600; line-height: 1.2;
-  min-height: 42px; padding: 10px 18px; border-radius: var(--radius-sm);
+  font: inherit; font-size: .88rem; font-weight: 600; line-height: 1.2;
+  min-height: 40px; padding: 9px 16px; border-radius: var(--radius-sm);
   border: 1px solid transparent; cursor: pointer; white-space: nowrap;
   background: var(--accent); color: var(--on-accent);
 }
 .btn:hover { background: var(--accent-hover); }
 .btn-ghost { background: transparent; color: var(--text); border-color: var(--border-strong); }
 .btn-ghost:hover { background: var(--surface-2); }
-.link-quiet { font-size: .9rem; font-weight: 550; padding: 10px 8px; }
+.link-quiet { font-size: .88rem; font-weight: 550; padding: 8px 6px; }
 
 /* Formularfelder */
-.field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.field-label { font-size: .78rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.field-label { font-size: .72rem; font-weight: 650; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
 select, input[type=password], input[type=text] {
-  font: inherit; font-size: .95rem; width: 100%; min-height: 42px; padding: 9px 12px;
+  font: inherit; font-size: .92rem; width: 100%; min-height: 40px; padding: 8px 12px;
   color: var(--text); background: var(--surface-2); border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
 }
-select { padding-right: 34px; }
+select { padding-right: 32px; }
 input[type=password], input[type=text] { background: var(--surface); }
 input[type=password]::placeholder, input[type=text]::placeholder { color: var(--faint); }
 
-/* Filter */
-.filters-panel { margin-bottom: 26px; }
-.filters { display: grid; grid-template-columns: 1fr; gap: 14px; align-items: end; }
+/* Filterleiste */
+.toolbar { padding: 14px 16px; margin-bottom: 16px; }
+.filters { display: grid; grid-template-columns: 1fr; gap: 10px; align-items: end; }
 @media (min-width: 640px) { .filters { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; } }
-.filter-actions { display: flex; align-items: center; gap: 10px; }
+.filter-actions { display: flex; align-items: center; gap: 8px; }
 @media (max-width: 639px) { .filter-actions .btn { flex: 1; } }
-.summary {
-  margin: 16px 0 0; padding-top: 14px; border-top: 1px solid var(--border);
-  font-size: .85rem; color: var(--muted);
+.summary { margin: 10px 0 0; font-size: .82rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* Arbeitsfläche: Liste + Verlauf */
+.workspace { display: block; }
+@media (min-width: 960px) {
+  .workspace { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 18px; align-items: start; }
 }
 
-/* Projekte */
-.project { margin-bottom: 30px; }
-.project-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
-.project h2 { margin: 0; font-size: 1.2rem; font-weight: 650; letter-spacing: -.015em; overflow-wrap: anywhere; }
-.project-count { flex: none; font-size: .8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
-.desc { margin: 0 0 14px; color: var(--muted); font-size: .92rem; white-space: pre-wrap; overflow-wrap: anywhere; }
-
-/* Aufgaben */
-.task {
-  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
-  box-shadow: var(--shadow); padding: 16px; margin-bottom: 12px;
+/* Unterhaltungsliste */
+.conv-panel { padding: 10px; }
+.panel-title {
+  margin: 6px 8px 8px; font-size: .72rem; font-weight: 650; letter-spacing: .06em;
+  text-transform: uppercase; color: var(--muted);
 }
-@media (min-width: 720px) { .task { padding: 18px 20px; } }
-.task-head { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 10px; }
+.conv-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.conv {
+  display: flex; align-items: flex-start; gap: 11px; padding: 10px 10px; border-radius: 14px;
+  color: var(--text); text-decoration: none; min-width: 0;
+}
+.conv:hover { background: var(--surface-2); text-decoration: none; }
+.conv:focus-visible { outline-offset: -2px; }
+.conv-avatar {
+  flex: none; display: grid; place-items: center; width: 36px; height: 36px; margin-top: 1px;
+  border-radius: 50%; font-size: .8rem; font-weight: 700;
+  background: var(--av-bg, var(--surface-3)); color: var(--av-fg, var(--muted));
+}
+.conv.tone-0 .conv-avatar { --av-bg: var(--av0-bg); --av-fg: var(--av0-fg); }
+.conv.tone-1 .conv-avatar { --av-bg: var(--av1-bg); --av-fg: var(--av1-fg); }
+.conv.tone-2 .conv-avatar { --av-bg: var(--av2-bg); --av-fg: var(--av2-fg); }
+.conv.tone-3 .conv-avatar { --av-bg: var(--av3-bg); --av-fg: var(--av3-fg); }
+.conv-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 auto; }
+.conv-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; }
+.conv-title { font-size: .9rem; font-weight: 620; letter-spacing: -.005em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.conv-time { flex: none; font-size: .7rem; color: var(--faint); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.conv-preview {
+  font-size: .82rem; color: var(--muted); line-height: 1.4;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere;
+}
+.conv-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 3px; }
+.conv-project { font-size: .72rem; color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.conv-new {
+  display: inline-flex; align-items: center; gap: 5px; font-size: .68rem; font-weight: 650;
+  letter-spacing: .04em; text-transform: uppercase; color: var(--accent);
+}
+.conv-new::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.conv.unread .conv-title { font-weight: 700; }
+.conv.unread .conv-preview { color: var(--text); }
+.conv .badge { font-size: .68rem; padding: 1px 8px 1px 6px; }
+.conv.is-default { background: var(--surface-2); }
+@media (min-width: 960px) {
+  .conv-panel { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto; }
+  body:not(:has(.thread:target)) .conv.is-default { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+}
+
+/* Verlauf */
+.threads { min-width: 0; }
+.thread { display: none; overflow: hidden; scroll-margin-top: 14px; }
+.thread:target { display: block; }
+.threads:not(:has(.thread:target)) .thread:first-of-type { display: block; }
+.back-link {
+  display: none; align-items: center; gap: 6px; margin: 0 0 10px; padding: 8px 4px;
+  font-size: .88rem; font-weight: 600; color: var(--accent);
+}
+@media (max-width: 959px) {
+  .workspace:has(.thread:target) .conv-panel { display: none; }
+  .workspace:has(.thread:target) .back-link { display: inline-flex; }
+  .threads:not(:has(.thread:target)) .thread:first-of-type { display: none; }
+}
+@supports not selector(:has(*)) {
+  .thread { display: block; margin-bottom: 16px; }
+  .conv-panel { display: none; }
+}
+
+/* Kopf der Unterhaltung */
+.thread-head { padding: 18px 18px 14px; border-bottom: 1px solid var(--border); }
+@media (min-width: 720px) { .thread-head { padding: 20px 22px 16px; } }
+.thread-title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
 .task-id {
-  flex: none; font-family: var(--mono); font-size: .78rem; font-weight: 600; color: var(--muted);
-  background: var(--surface-2); border: 1px solid var(--border); border-radius: 7px; padding: 2px 7px; margin-top: 1px;
+  flex: none; font-family: var(--mono); font-size: .74rem; font-weight: 600; color: var(--muted);
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: 7px; padding: 1px 7px;
   font-variant-numeric: tabular-nums;
 }
-.task h3 { margin: 0; flex: 1 1 12rem; min-width: 0; font-size: 1rem; font-weight: 620; line-height: 1.4; overflow-wrap: anywhere; }
-.task-head .badge { margin-left: auto; }
-.meta {
-  display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 10px 0 0;
-  font-size: .8rem; color: var(--muted); font-variant-numeric: tabular-nums;
+.thread-head h2 { margin: 0; flex: 1 1 12rem; min-width: 0; font-size: 1.12rem; font-weight: 660; letter-spacing: -.015em; line-height: 1.35; overflow-wrap: anywhere; }
+.thread-meta {
+  display: flex; flex-wrap: wrap; gap: 3px 14px; margin: 9px 0 0;
+  font-size: .78rem; color: var(--muted); font-variant-numeric: tabular-nums;
 }
-.meta span { white-space: nowrap; }
-@media (max-width: 420px) { .meta span { white-space: normal; } }
+.thread-meta span { overflow-wrap: anywhere; }
+.reply-hint {
+  display: flex; align-items: flex-start; gap: 8px; margin: 12px 0 0; padding: 8px 11px;
+  border-radius: var(--radius-sm); font-size: .82rem; line-height: 1.45;
+  color: var(--muted); background: var(--surface-2); border: 1px solid var(--border);
+}
+.reply-hint::before {
+  content: ""; flex: none; width: 7px; height: 7px; margin-top: 5px; border-radius: 50%;
+  background: var(--done-fg);
+}
+.reply-hint.is-closed::before { background: var(--faint); }
 
 /* Status-Abzeichen */
 .badge {
   display: inline-flex; align-items: center; gap: 6px; flex: none;
-  padding: 3px 10px 3px 8px; border-radius: 999px; font-size: .76rem; font-weight: 650; line-height: 1.5;
+  padding: 2px 10px 2px 8px; border-radius: 999px; font-size: .74rem; font-weight: 650; line-height: 1.5;
   background: var(--st-bg, var(--surface-2)); color: var(--st-fg, var(--muted)); white-space: nowrap;
 }
 .badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .9; }
@@ -248,50 +323,48 @@ input[type=password]::placeholder, input[type=text]::placeholder { color: var(--
 .badge.st-failed { --st-bg: var(--failed-bg); --st-fg: var(--failed-fg); }
 .badge.st-cancelled { --st-bg: var(--cancelled-bg); --st-fg: var(--cancelled-fg); }
 
-/* Ergebnis */
+/* Auftrag und Ergebnis */
+.thread-body { padding: 14px 14px 18px; background: var(--chat-bg); }
+@media (min-width: 720px) { .thread-body { padding: 16px 22px 22px; } }
 .result {
-  margin-top: 12px; padding: 10px 12px; border-radius: var(--radius-sm);
-  background: var(--surface-2); border: 1px solid var(--border); border-left: 3px solid var(--border-strong);
+  margin: 0 0 12px; padding: 10px 12px; border-radius: var(--radius-sm);
+  background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--border-strong);
 }
-.result-label { display: block; font-size: .74rem; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
+.result-label { display: block; font-size: .7rem; font-weight: 650; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
 .prose { white-space: pre-wrap; overflow-wrap: anywhere; }
-.result .prose { font-size: .92rem; margin: 0; }
-
-/* Geschlossene Aufgabe: Hinweis auf Weiterantworten */
-.reopen-hint {
-  margin: 12px 0 0; padding: 9px 12px; border-radius: var(--radius-sm);
-  font-size: .84rem; color: var(--muted);
-  background: var(--surface-2); border: 1px solid var(--border);
-}
+.result .prose { font-size: .9rem; margin: 0; }
 
 /* Aufklappbares */
-details.fold { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 10px; }
+details.fold { margin: 0 0 12px; }
 details.fold > summary {
-  display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none;
-  font-size: .82rem; font-weight: 600; color: var(--muted); padding: 2px 0; user-select: none;
+  display: inline-flex; align-items: center; gap: 7px; cursor: pointer; list-style: none;
+  font-size: .8rem; font-weight: 600; color: var(--muted); padding: 5px 10px; border-radius: 999px;
+  background: var(--surface); border: 1px solid var(--border); user-select: none;
 }
 details.fold > summary::-webkit-details-marker { display: none; }
 details.fold > summary::before {
-  content: ""; flex: none; width: 6px; height: 6px; margin: 0 3px 0 1px;
+  content: ""; flex: none; width: 5px; height: 5px;
   border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg);
 }
 details.fold[open] > summary::before { transform: rotate(45deg); }
-details.fold > summary:hover { color: var(--text); }
-details.fold > summary .count { font-weight: 500; color: var(--faint); }
-.fold-body { margin-top: 10px; font-size: .93rem; }
+details.fold > summary:hover { color: var(--text); border-color: var(--border-strong); }
+.fold-body {
+  margin-top: 8px; padding: 11px 13px; border-radius: var(--radius-sm); font-size: .9rem;
+  background: var(--surface); border: 1px solid var(--border);
+}
 
 /* Nachrichten: Chatverlauf */
 .chat {
   list-style: none; margin: 0; padding: 0;
-  display: flex; flex-direction: column; gap: 4px;
+  display: flex; flex-direction: column; gap: 3px;
 }
 .chat-turn { display: flex; align-items: flex-end; gap: 8px; margin: 0; }
-.chat-turn.group-start { margin-top: 12px; }
+.chat-turn.group-start { margin-top: 14px; }
 .chat-turn.right { justify-content: flex-end; }
 .chat-avatar {
   flex: none; display: grid; place-items: center; width: 30px; height: 30px; margin-bottom: 2px;
-  border-radius: 50%; font-size: .74rem; font-weight: 700;
-  background: var(--av-bg, var(--surface-2)); color: var(--av-fg, var(--muted));
+  border-radius: 50%; font-size: .72rem; font-weight: 700;
+  background: var(--av-bg, var(--surface-3)); color: var(--av-fg, var(--muted));
 }
 .chat-turn.tone-0 .chat-avatar { --av-bg: var(--av0-bg); --av-fg: var(--av0-fg); }
 .chat-turn.tone-1 .chat-avatar { --av-bg: var(--av1-bg); --av-fg: var(--av1-fg); }
@@ -299,51 +372,56 @@ details.fold > summary .count { font-weight: 500; color: var(--faint); }
 .chat-turn.tone-3 .chat-avatar { --av-bg: var(--av3-bg); --av-fg: var(--av3-fg); }
 .chat-stack { display: flex; flex-direction: column; gap: 3px; min-width: 0; max-width: calc(100% - 40px); }
 .chat-turn.right .chat-stack { align-items: flex-end; }
-.chat-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; padding: 0 4px; }
-.chat-name { font-size: .8rem; font-weight: 650; color: var(--text); overflow-wrap: anywhere; }
-.chat-time { font-size: .73rem; color: var(--faint); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.chat-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; padding: 0 5px; }
+.chat-name { font-size: .78rem; font-weight: 650; color: var(--text); overflow-wrap: anywhere; }
+.chat-time { font-size: .7rem; color: var(--faint); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .chat-latest {
-  display: inline-flex; align-items: center; gap: 5px; font-size: .66rem; font-weight: 650;
+  display: inline-flex; align-items: center; gap: 5px; font-size: .64rem; font-weight: 650;
   letter-spacing: .05em; text-transform: uppercase; color: var(--accent);
 }
 .chat-latest::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
 .chat-bubble {
-  padding: 10px 13px; border-radius: 15px; max-width: 100%;
+  padding: 9px 13px; border-radius: 18px; max-width: 100%;
   background: var(--chat-left-bg); border: 1px solid var(--chat-left-border); color: var(--text);
+  box-shadow: 0 1px 1px rgba(16, 24, 40, .03);
 }
-.chat-turn.left.group-start .chat-bubble { border-top-left-radius: 5px; }
+.chat-turn.left.group-start .chat-bubble { border-top-left-radius: 6px; }
 .chat-turn.right .chat-bubble { background: var(--chat-right-bg); border-color: var(--chat-right-border); }
-.chat-turn.right.group-start .chat-bubble { border-top-right-radius: 5px; }
-.chat-text { margin: 0; font-size: .93rem; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat-turn.right.group-start .chat-bubble { border-top-right-radius: 6px; }
+.chat-text { margin: 0; font-size: .92rem; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat-text a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+.chat-text code {
+  font-family: var(--mono); font-size: .85em; padding: 1px 5px; border-radius: 5px;
+  background: var(--code-bg); overflow-wrap: anywhere;
+}
 .chat-tag {
-  display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 999px; line-height: 1.5;
-  font-size: .66rem; font-weight: 650; letter-spacing: .03em; white-space: nowrap;
-  background: var(--surface-2); color: var(--muted); border: 1px solid var(--border);
+  display: inline-flex; align-items: center; padding: 0 7px; border-radius: 999px; line-height: 1.6;
+  font-size: .64rem; font-weight: 650; letter-spacing: .03em; white-space: nowrap;
+  background: var(--surface-3); color: var(--muted);
 }
-.chat-tag-q { background: var(--question-bg); color: var(--question-fg); border-color: transparent; }
-.chat-tag-a { background: var(--open-bg); color: var(--open-fg); border-color: transparent; }
-.chat-tag-ok { background: var(--done-bg); color: var(--done-fg); border-color: transparent; }
+.chat-tag-q { background: var(--question-bg); color: var(--question-fg); }
+.chat-tag-a { background: var(--open-bg); color: var(--open-fg); }
+.chat-tag-ok { background: var(--done-bg); color: var(--done-fg); }
 .chat-quote {
-  display: flex; flex-direction: column; gap: 2px; min-width: 0;
-  margin: 0 0 8px; padding: 6px 10px; border-radius: 8px;
-  background: var(--surface-2); border-left: 3px solid var(--border-strong);
+  display: flex; flex-direction: column; gap: 1px; min-width: 0;
+  margin: 0 0 7px; padding: 5px 9px; border-radius: 9px;
+  background: var(--quote-bg); border-left: 2px solid var(--border-strong);
 }
-.chat-turn.right .chat-quote { background: var(--surface); }
-.chat-quote-label { font-size: .68rem; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
-.chat-quote-text { font-size: .84rem; line-height: 1.45; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat-quote-label { font-size: .64rem; font-weight: 650; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.chat-quote-text { font-size: .82rem; line-height: 1.45; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (min-width: 720px) {
-  .chat { gap: 5px; }
-  .chat-turn.group-start { margin-top: 14px; }
-  .chat-stack { max-width: min(76%, 38rem); }
-  .chat-text { font-size: .94rem; }
+  .chat { gap: 4px; }
+  .chat-turn.group-start { margin-top: 16px; }
+  .chat-stack { max-width: min(74%, 36rem); }
+  .chat-text { font-size: .93rem; }
 }
 
 /* Leere Zustände, Fehler, Hinweise */
 .empty {
-  margin: 0; padding: 26px 18px; text-align: center; color: var(--muted); font-size: .93rem;
+  margin: 0; padding: 26px 18px; text-align: center; color: var(--muted); font-size: .92rem;
   background: var(--surface); border: 1px dashed var(--border-strong); border-radius: var(--radius);
 }
-.project .empty { background: transparent; }
+.empty strong { display: block; margin-bottom: 4px; color: var(--text); font-weight: 620; }
 .error-box {
   margin: 0 0 16px; padding: 12px 14px; border-radius: var(--radius-sm); font-size: .9rem;
   background: var(--failed-bg); color: var(--failed-fg); border: 1px solid transparent;
@@ -351,9 +429,10 @@ details.fold > summary .count { font-weight: 500; color: var(--faint); }
 .error-text { margin: 0 0 12px; font-size: .88rem; font-weight: 550; color: var(--failed-fg); }
 
 /* Agenten */
-.agents-panel { margin-top: 30px; }
-.agents-title { margin: 0 0 4px; font-size: 1.05rem; font-weight: 650; }
-.agents-hint { margin: 0 0 14px; font-size: .88rem; color: var(--muted); }
+.agents-panel { margin-top: 22px; padding: 18px; }
+@media (min-width: 720px) { .agents-panel { padding: 22px; } }
+.agents-title { margin: 0 0 4px; font-size: 1.02rem; font-weight: 650; }
+.agents-hint { margin: 0 0 14px; font-size: .86rem; color: var(--muted); }
 .agents-grid { display: grid; grid-template-columns: 1fr; gap: 14px; margin-bottom: 14px; }
 @media (min-width: 640px) { .agents-grid { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); } }
 .agents-form .btn { min-width: 140px; }
@@ -372,6 +451,7 @@ details.fold > summary .count { font-weight: 500; color: var(--faint); }
 .auth-hint { margin: 0 0 18px; font-size: .88rem; color: var(--muted); }
 .login-form { display: flex; flex-direction: column; gap: 14px; }
 .login-form .btn { width: 100%; margin-top: 2px; }
+<?= $extraCss ?>
 </style>
 </head>
 <body>
@@ -548,7 +628,7 @@ require_once __DIR__ . '/db.php';
 
 $dbError = '';
 $projects = [];
-$tasksByProject = [];
+$tasks = [];
 $messagesByTask = [];
 $agentNames = [];
 $filterProject = 0;
@@ -579,7 +659,10 @@ try {
         $filterStatus = $_GET['status'];
     }
 
-    $sql = 'SELECT t.*, p.name AS project_name FROM tasks t JOIN projects p ON p.id = t.project_id';
+    // Sortierung nach letzter Aktivität: neueste Nachricht, sonst letzte Änderung.
+    $sql = 'SELECT t.*, p.name AS project_name,
+                   (SELECT MAX(m.created_at) FROM messages m WHERE m.task_id = t.id) AS last_message_at
+            FROM tasks t JOIN projects p ON p.id = t.project_id';
     $where = [];
     $params = [];
     if ($filterProject > 0) {
@@ -593,15 +676,11 @@ try {
     if ($where !== []) {
         $sql .= ' WHERE ' . implode(' AND ', $where);
     }
-    $sql .= ' ORDER BY p.name ASC, t.id DESC';
+    $sql .= ' ORDER BY COALESCE(last_message_at, t.updated_at) DESC, t.id DESC';
 
     $st = $pdo->prepare($sql);
     $st->execute($params);
     $tasks = $st->fetchAll();
-
-    foreach ($tasks as $task) {
-        $tasksByProject[(int)$task['project_id']][] = $task;
-    }
 
     $taskIds = array_map(static fn(array $t): int => (int)$t['id'], $tasks);
     if ($taskIds !== []) {
@@ -620,23 +699,12 @@ try {
 
 $filterActive = ($filterProject > 0 || $filterStatus !== '');
 
-// Projekte für die Anzeige: bei aktivem Filter nur die mit Treffern.
-$shownProjects = [];
-foreach ($projects as $project) {
-    $pid = (int)$project['id'];
-    $hasTasks = !empty($tasksByProject[$pid]);
-    if ($filterActive && !$hasTasks) {
-        continue;
-    }
-    $shownProjects[] = $project;
-}
-
 function fmt(string $value): string
 {
     return $value === '' ? '–' : $value;
 }
 
-/** Kurzer Auszug eines Nachrichtentextes für den Bezug (Zitat). */
+/** Kurzer Auszug eines Nachrichtentextes für Vorschau und Bezug (Zitat). */
 function chat_excerpt(string $text, int $max): string
 {
     $flat = preg_replace('/\s+/u', ' ', trim($text));
@@ -655,12 +723,110 @@ function chat_excerpt(string $text, int $max): string
     return $text;
 }
 
-$shownTaskCount = 0;
-foreach ($shownProjects as $p) {
-    $shownTaskCount += count($tasksByProject[(int)$p['id']] ?? []);
+/**
+ * Nachrichtentext sicher ausgeben: erst maskieren, dann `Code` und
+ * http(s)-Links in HTML umsetzen. Alles andere bleibt Text.
+ */
+function chat_format(string $text): string
+{
+    $codeParts = preg_split('/`([^`\n]+)`/', $text, -1, PREG_SPLIT_DELIM_CAPTURE);
+    if ($codeParts === false) {
+        return e($text);
+    }
+    $html = '';
+    foreach ($codeParts as $i => $part) {
+        if ($i % 2 === 1) {
+            $html .= '<code>' . e($part) . '</code>';
+            continue;
+        }
+        $urlParts = preg_split('~(https?://[^\s<>"\']+)~i', $part, -1, PREG_SPLIT_DELIM_CAPTURE);
+        if ($urlParts === false) {
+            $html .= e($part);
+            continue;
+        }
+        foreach ($urlParts as $j => $chunk) {
+            if ($j % 2 === 0) {
+                $html .= e($chunk);
+                continue;
+            }
+            $url = $chunk;
+            $trail = '';
+            while ($url !== '' && in_array(substr($url, -1), ['.', ',', ';', ':', '!', '?', ')'], true)) {
+                $trail = substr($url, -1) . $trail;
+                $url = substr($url, 0, -1);
+            }
+            if ($url === '') {
+                $html .= e($chunk);
+            } else {
+                $html .= '<a href="' . e($url) . '" rel="noopener noreferrer" target="_blank">' . e($url) . '</a>' . e($trail);
+            }
+        }
+    }
+    return $html;
 }
 
-page_head('Übersicht');
+function sender_initial(string $name): string
+{
+    return function_exists('mb_substr')
+        ? mb_strtoupper(mb_substr($name, 0, 1, 'UTF-8'), 'UTF-8')
+        : strtoupper(substr($name, 0, 1));
+}
+
+// "Neu"-Marker: merkt sich in der Sitzung, welche Unterhaltung zuletzt geöffnet
+// wurde (?open=ID). Der Marker bleibt, bis die Unterhaltung geöffnet wird.
+// Der Lesestand der Werkzeuge (task_reads) bleibt unberührt.
+$openedTask = 0;
+if (isset($_GET['open']) && ctype_digit((string)$_GET['open'])) {
+    $candidate = (int)$_GET['open'];
+    foreach ($tasks as $task) {
+        if ((int)$task['id'] === $candidate) {
+            $openedTask = $candidate;
+            break;
+        }
+    }
+}
+$hasSeen = isset($_SESSION['seen']) && is_array($_SESSION['seen']);
+$seen = $hasSeen ? $_SESSION['seen'] : [];
+$newTasks = [];
+foreach ($tasks as $task) {
+    $tid = (int)$task['id'];
+    $msgs = $messagesByTask[$tid] ?? [];
+    if ($msgs === []) {
+        continue;
+    }
+    $lastId = (int)$msgs[count($msgs) - 1]['id'];
+    $prev = $hasSeen && isset($seen[$tid]) ? (int)$seen[$tid] : null;
+    if ($hasSeen && $prev !== null && $lastId > $prev && $tid !== $openedTask) {
+        $newTasks[$tid] = true;
+    }
+    if (!$hasSeen || $tid === $openedTask || $prev === null) {
+        $seen[$tid] = $tid === $openedTask ? $lastId : max($prev ?? 0, $lastId);
+    }
+}
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
+    $_SESSION['seen'] = $seen;
+}
+
+// Filter für Links in der Liste erhalten.
+$filterQuery = [];
+if ($filterProject > 0) {
+    $filterQuery['project'] = $filterProject;
+}
+if ($filterStatus !== '') {
+    $filterQuery['status'] = $filterStatus;
+}
+
+// Aktive Unterhaltung in der Liste (CSS :has + :target, kein JavaScript).
+$activeCss = '';
+foreach ($tasks as $task) {
+    $tid = (int)$task['id'];
+    $activeCss .= 'body:has(#task-' . $tid . ':target) .conv[href$="#task-' . $tid . '"]{background:var(--accent-soft);box-shadow:inset 3px 0 0 var(--accent);}';
+}
+
+$shownTaskCount = count($tasks);
+$firstTaskId = $tasks !== [] ? (int)$tasks[0]['id'] : 0;
+
+page_head('Übersicht', $activeCss);
 ?>
 <main class="shell">
 <header class="topbar">
@@ -679,10 +845,10 @@ page_head('Übersicht');
 </header>
 
 <?php if ($dbError !== ''): ?>
-<div class="panel" style="margin-bottom:20px"><p class="error-box" style="margin:0" role="alert"><?= e($dbError) ?></p></div>
+<div class="panel" style="padding:16px"><p class="error-box" style="margin:0" role="alert"><?= e($dbError) ?></p></div>
 <?php else: ?>
 
-<section class="panel filters-panel" aria-label="Filter">
+<section class="panel toolbar" aria-label="Filter">
 <form class="filters" method="get" action="uebersicht.php">
 <div class="field">
 <label class="field-label" for="filter-project">Projekt</label>
@@ -707,34 +873,65 @@ page_head('Übersicht');
 <?php if ($filterActive): ?><a class="link-quiet" href="uebersicht.php">Zurücksetzen</a><?php endif; ?>
 </div>
 </form>
-<p class="summary"><?= count($shownProjects) ?> Projekte, <?= $shownTaskCount ?> Aufgaben</p>
+<p class="summary"><?= $shownTaskCount ?> <?= $shownTaskCount === 1 ? 'Unterhaltung' : 'Unterhaltungen' ?></p>
 </section>
 
+<?php if ($tasks === []): ?>
+<p class="empty">
 <?php if ($projects === []): ?>
-<p class="empty">Noch keine Projekte vorhanden.</p>
-<?php elseif ($shownProjects === []): ?>
-<p class="empty">Keine Aufgaben für diesen Filter.</p>
+<strong>Noch keine Unterhaltungen</strong>
+Sobald ein Agent eine Aufgabe anlegt, erscheint sie hier als Chat.
+<?php else: ?>
+<strong>Keine Unterhaltungen für diesen Filter</strong>
+Andere Filter wählen oder <a href="uebersicht.php">alle anzeigen</a>.
 <?php endif; ?>
+</p>
+<?php else: ?>
 
-<?php foreach ($shownProjects as $project): ?>
+<div class="workspace">
+<aside class="panel conv-panel" id="liste" aria-label="Unterhaltungen">
+<h2 class="panel-title">Unterhaltungen</h2>
+<ol class="conv-list">
+<?php foreach ($tasks as $task): ?>
 <?php
-    $pid = (int)$project['id'];
-    $projectTasks = $tasksByProject[$pid] ?? [];
+    $tid = (int)$task['id'];
+    $status = (string)$task['status'];
+    $statusLabel = VIEW_STATUSES[$status] ?? $status;
+    $statusClass = isset(VIEW_STATUSES[$status]) ? 'st-' . $status : 'st-cancelled';
+    $msgs = $messagesByTask[$tid] ?? [];
+    $lastMsg = $msgs !== [] ? $msgs[count($msgs) - 1] : null;
+    $lastAgent = $lastMsg !== null ? trim((string)$lastMsg['agent']) : '';
+    if ($lastAgent === '') {
+        $lastAgent = $lastMsg !== null ? 'Unbekannt' : '';
+    }
+    $preview = $lastMsg !== null ? chat_excerpt((string)$lastMsg['text'], 140) : 'Noch keine Nachrichten';
+    $convTone = $lastMsg !== null ? (crc32($lastAgent) % 4) : 0;
+    $convClass = 'conv tone-' . $convTone . (isset($newTasks[$tid]) ? ' unread' : '') . ($tid === $firstTaskId ? ' is-default' : '');
 ?>
-<section class="project" aria-labelledby="project-<?= $pid ?>">
-<div class="project-head">
-<h2 id="project-<?= $pid ?>"><?= e($project['name']) ?></h2>
-<span class="project-count"><?= count($projectTasks) ?> <?= count($projectTasks) === 1 ? 'Aufgabe' : 'Aufgaben' ?></span>
-</div>
-<?php if (($project['description'] ?? null) !== null && $project['description'] !== ''): ?>
-<p class="desc"><?= e($project['description']) ?></p>
-<?php endif; ?>
+<li>
+<a class="<?= e($convClass) ?>" href="<?= e('uebersicht.php?' . http_build_query(['open' => $tid] + $filterQuery) . '#task-' . $tid) ?>" aria-label="Unterhaltung #<?= $tid ?>: <?= e((string)$task['title']) ?>">
+<span class="conv-avatar" aria-hidden="true"><?= $lastMsg !== null ? e(sender_initial($lastAgent)) : '#' ?></span>
+<span class="conv-main">
+<span class="conv-top">
+<span class="conv-title"><?= e((string)$task['title']) ?></span>
+<span class="conv-time"><?= e(fmt((string)($lastMsg['created_at'] ?? $task['updated_at']))) ?></span>
+</span>
+<span class="conv-preview"><?= e($preview) ?></span>
+<span class="conv-meta">
+<span class="badge <?= e($statusClass) ?>"><?= e($statusLabel) ?></span>
+<span class="conv-project"><?= e((string)$task['project_name']) ?></span>
+<?php if (isset($newTasks[$tid])): ?><span class="conv-new">Neu</span><?php endif; ?>
+</span>
+</span>
+</a>
+</li>
+<?php endforeach; ?>
+</ol>
+</aside>
 
-<?php if ($projectTasks === []): ?>
-<p class="empty">Keine Aufgaben in diesem Projekt.</p>
-<?php endif; ?>
-
-<?php foreach ($projectTasks as $task): ?>
+<section class="threads" aria-label="Verlauf">
+<a class="back-link" href="#liste">← Alle Unterhaltungen</a>
+<?php foreach ($tasks as $task): ?>
 <?php
     $tid = (int)$task['id'];
     $status = (string)$task['status'];
@@ -742,22 +939,40 @@ page_head('Übersicht');
     $statusClass = isset(VIEW_STATUSES[$status]) ? 'st-' . $status : 'st-cancelled';
     $taskClosed = in_array($status, ['done', 'failed', 'cancelled'], true);
     $msgs = $messagesByTask[$tid] ?? [];
+    $msgCount = count($msgs);
+    $lastMsg = $msgCount > 0 ? $msgs[$msgCount - 1] : null;
+    $lastAgent = $lastMsg !== null ? trim((string)$lastMsg['agent']) : '';
+    if ($lastAgent === '') {
+        $lastAgent = $lastMsg !== null ? 'Unbekannt' : '';
+    }
 ?>
-<article class="task" aria-labelledby="task-<?= $tid ?>">
-<div class="task-head">
+<article class="thread panel" id="task-<?= $tid ?>" aria-labelledby="task-title-<?= $tid ?>">
+<header class="thread-head">
+<div class="thread-title-row">
 <span class="task-id">#<?= $tid ?></span>
-<h3 id="task-<?= $tid ?>"><?= e($task['title']) ?></h3>
+<h2 id="task-title-<?= $tid ?>"><?= e((string)$task['title']) ?></h2>
 <span class="badge <?= e($statusClass) ?>"><?= e($statusLabel) ?></span>
 </div>
-<p class="meta">
+<p class="thread-meta">
+<span>Projekt: <?= e((string)$task['project_name']) ?></span>
+<?php if ($lastMsg !== null): ?>
+<span>Zuletzt: <?= e($lastAgent) ?> · <?= e((string)$lastMsg['created_at']) ?></span>
+<?php else: ?>
+<span>Noch keine Nachrichten</span>
+<?php endif; ?>
 <span>Angelegt: <?= e(fmt((string)$task['created_at'])) ?></span>
-<span>Geändert: <?= e(fmt((string)$task['updated_at'])) ?></span>
 <span>Versuche: <?= (int)$task['attempts'] ?></span>
 <?php if ($task['lease_until'] !== null): ?><span>Sperre bis: <?= e((string)$task['lease_until']) ?></span><?php endif; ?>
 </p>
+<p class="reply-hint<?= $taskClosed ? ' is-closed' : '' ?>">
 <?php if ($taskClosed): ?>
-<p class="reopen-hint">Geschlossen – der Verlauf bleibt lesbar. Eine neue Nachricht im Thread öffnet die Aufgabe wieder auf „Offen“.</p>
+Geschlossen – der Verlauf bleibt lesbar. Eine neue Nachricht im Thread öffnet die Aufgabe wieder auf „Offen“.
+<?php else: ?>
+Offen für Antworten – neue Nachrichten bleiben in diesem Thread.
 <?php endif; ?>
+</p>
+</header>
+<div class="thread-body">
 <?php if ($task['result'] !== null && $task['result'] !== ''): ?>
 <div class="result">
 <span class="result-label"><?= $taskClosed ? 'Ergebnis:' : 'Letztes Ergebnis:' ?></span>
@@ -772,7 +987,6 @@ page_head('Übersicht');
 <?php endif; ?>
 <?php if ($msgs !== []): ?>
 <?php
-    $msgCount = count($msgs);
     // Erster Absender links, alle anderen rechts; Initialenfarbe je Absender.
     $senders = [];
     $msgById = [];
@@ -793,9 +1007,6 @@ page_head('Übersicht');
     }
     $prevAgent = null;
 ?>
-<details class="fold">
-<summary>Chatverlauf <span class="count">(<?= $msgCount ?>)</span></summary>
-<div class="fold-body">
 <ol class="chat" aria-label="Nachrichten">
 <?php foreach ($msgs as $mi => $msg): ?>
 <?php
@@ -808,9 +1019,7 @@ page_head('Übersicht');
     $tone = $senderIndex % 4;
     $groupStart = ($agent !== $prevAgent);
     $isLast = ($mi === $msgCount - 1);
-    $initial = function_exists('mb_substr')
-        ? mb_strtoupper(mb_substr($agent, 0, 1, 'UTF-8'), 'UTF-8')
-        : strtoupper(substr($agent, 0, 1));
+    $initial = sender_initial($agent);
     $isQuestionMsg = !empty($msg['is_question']);
     $isAnswered = isset($answeredIds[(int)$msg['id']]);
     $replyTo = isset($msg['reply_to']) ? (int)$msg['reply_to'] : 0;
@@ -840,7 +1049,7 @@ page_head('Übersicht');
 <?php if ($quoteText !== ''): ?><span class="chat-quote-text"><?= e($quoteText) ?></span><?php endif; ?>
 </div>
 <?php endif; ?>
-<p class="chat-text"><?= e((string)$msg['text']) ?></p>
+<p class="chat-text"><?= chat_format((string)$msg['text']) ?></p>
 </div>
 </div>
 <?php if ($side === 'right'): ?><span class="chat-avatar" aria-hidden="true"><?= e($initial) ?></span><?php endif; ?>
@@ -848,13 +1057,16 @@ page_head('Übersicht');
 <?php $prevAgent = $agent; ?>
 <?php endforeach; ?>
 </ol>
-</div>
-</details>
+<?php else: ?>
+<p class="empty"><strong>Noch keine Nachrichten</strong>Der Thread ist leer. Die erste Nachricht startet die Unterhaltung.</p>
 <?php endif; ?>
+</div>
 </article>
 <?php endforeach; ?>
 </section>
-<?php endforeach; ?>
+</div>
+
+<?php endif; ?>
 
 <?php $agentTokens = agent_token_names($config); ?>
 <?php if ($agentTokens !== []): ?>
