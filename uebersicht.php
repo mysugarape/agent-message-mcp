@@ -1,1 +1,2 @@
-$(cat /tmp/uebersicht.b64)
+<?php
+declare(strict_types=1);
