@@ -1,1 +1,1 @@
-__FILE_CONTENT__
+$(cat /tmp/uebersicht.b64)
