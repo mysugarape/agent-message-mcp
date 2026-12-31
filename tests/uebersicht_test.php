@@ -219,6 +219,9 @@ check('save_agents without login changes nothing', (string)$pdo->query("SELECT d
 $noLoginAnswer = req('POST', $base, ['action' => 'answer_task', 'csrf' => csrf($fresh['body']), 'task_id' => $tid7, 'text' => 'Heimliche Antwort.'], $jar2);
 check('answer_task without login is 403', $noLoginAnswer['status'] === 403 && str_contains($noLoginAnswer['body'], 'Bitte zuerst anmelden'));
 check('answer_task without login changes nothing', (string)$pdo->query("SELECT status FROM tasks WHERE id = {$tid7}")->fetchColumn() === 'waiting');
+$noLoginDelete = req('POST', $base, ['action' => 'delete_message', 'csrf' => csrf($fresh['body']), 'task_id' => $tid1, 'message_id' => $q1id, 'confirm' => '1'], $jar2);
+check('delete_message without login is 403', $noLoginDelete['status'] === 403 && str_contains($noLoginDelete['body'], 'Bitte zuerst anmelden'));
+check('delete_message without login changes nothing', $pdo->query("SELECT deleted_at FROM messages WHERE id = {$q1id}")->fetchColumn() === null);
 
 // --- logged in page (first visit records the seen state) ---------------------
 $page = req('GET', $base, null, $jarAnon);
@@ -417,6 +420,29 @@ check('saved note and values', str_contains($saved['body'], 'Namen gespeichert.'
 tool('add_message', ['task_id' => $tid2, 'text' => 'Nachricht mit neuem Namen'], 'web');
 $after = req('GET', $base, null, $jarAnon);
 check('old names stay, new name appears', str_contains(article($after['body'], $tid1), 'chat-name">Buffy<') && str_contains(article($after['body'], $tid2), 'chat-name">Buffy Neu<'));
+
+// --- delete a message in the overview (logged in as Dev) ---------------------
+$delMsg = tool('add_message', ['task_id' => $tid2, 'text' => 'SECRET-UI-DELETE', 'reply_to' => null], 'web');
+$delMsgId = (int)$delMsg['message']['id'];
+$pdo->exec("UPDATE messages SET created_at = '2020-02-03 04:05:06' WHERE id = {$delMsgId}");
+$delPage = req('GET', $base . '?open=' . $tid2, null, $jarAnon);
+$a2del = article($delPage['body'], $tid2);
+check('overview shows delete control with confirmation', str_contains($a2del, '<details class="chat-delete">') && str_contains($a2del, 'Nachricht wirklich löschen?') && str_contains($a2del, 'name="action" value="delete_message"') && str_contains($a2del, 'name="message_id" value="' . $delMsgId . '"'));
+check('overview delete control has csrf and task', str_contains($a2del, 'name="csrf" value="' . $pageCsrf . '"') && str_contains($a2del, 'name="task_id" value="' . $tid2 . '"'));
+$noConfirm = req('POST', $base, ['action' => 'delete_message', 'csrf' => $pageCsrf, 'task_id' => $tid2, 'message_id' => $delMsgId], $jarAnon);
+check('delete without confirmation is 400 and keeps message', $noConfirm['status'] === 400 && str_contains($noConfirm['body'], 'Bitte das Löschen bestätigen') && $pdo->query("SELECT deleted_at FROM messages WHERE id = {$delMsgId}")->fetchColumn() === null);
+$delPost = req('POST', $base, ['action' => 'delete_message', 'csrf' => $pageCsrf, 'task_id' => $tid2, 'message_id' => $delMsgId, 'confirm' => '1'], $jarAnon);
+check('overview delete redirects', $delPost['status'] === 303 && str_contains($delPost['headers'], 'Location: uebersicht.php?deleted=' . $delMsgId . '&open=' . $tid2 . '#task-' . $tid2));
+$rowDel = $pdo->query("SELECT deleted_at, deleted_by, text FROM messages WHERE id = {$delMsgId}")->fetch();
+check('overview delete is soft with Dev as actor', $rowDel['deleted_at'] !== null && $rowDel['deleted_by'] === 'Dev' && $rowDel['text'] === 'SECRET-UI-DELETE');
+$afterDel = req('GET', $base . '?deleted=' . $delMsgId . '&open=' . $tid2, null, $jarAnon);
+$a2after = article($afterDel['body'], $tid2);
+check('overview delete note shown', $afterDel['status'] === 200 && str_contains($afterDel['body'], 'Nachricht gelöscht.'));
+check('deleted message text and time hidden in overview', !str_contains($a2after, 'SECRET-UI-DELETE') && !str_contains($a2after, '2020-02-03 04:05:06') && !str_contains($a2after, 'name="message_id" value="' . $delMsgId . '"'));
+check('overview shows grey deleted placeholder', str_contains($a2after, 'class="chat-deleted-note">Nachricht gelöscht<') && str_contains($a2after, '<strong>Dev</strong> Nachricht gelöscht'));
+check('conv preview excludes deleted message', !str_contains(conv($afterDel['body'], $tid2), 'SECRET-UI-DELETE'));
+$rawGet = mcp_call_tool($config, ['name' => 'web'], 'get_task', ['task_id' => $tid2])['text'];
+check('MCP get_task has no delete control and no deleted wording', !str_contains($rawGet, 'chat-delete') && !str_contains($rawGet, 'SECRET-UI-DELETE'));
 
 // --- daily archive in the overview and the archive view ----------------------
 $t9 = tool('create_task', ['project' => 'website', 'title' => 'Archiv Aufgabe A', 'body' => 'Archivauftrag A', 'request_key' => 'ui-9']);

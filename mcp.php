@@ -70,9 +70,10 @@ function bearer_token(): ?string
 
 /**
  * Jedes gültige Token ist gleichwertig. Ein alter Eintrag 'role' (oder eine
- * gespeicherte Rolle) wird nicht ausgewertet.
+ * gespeicherte Rolle) wird nicht ausgewertet. Das Recht zum Löschen von
+ * Nachrichten ist ein eigenes Flag pro Token (can_delete, Standard aus).
  *
- * @return array{name: string}|null
+ * @return array{name: string, can_delete: bool}|null
  */
 function authenticate(array $config, ?string $token): ?array
 {
@@ -83,7 +84,10 @@ function authenticate(array $config, ?string $token): ?array
         $hash = $entry['hash'] ?? '';
         if (is_string($hash) && $hash !== '' && password_verify($token, $hash)) {
             $name = trim((string)($entry['name'] ?? $entry['role'] ?? ''));
-            return ['name' => $name !== '' ? $name : 'agent'];
+            return [
+                'name' => $name !== '' ? $name : 'agent',
+                'can_delete' => !empty($entry['can_delete']),
+            ];
         }
     }
     return null;
@@ -181,6 +185,18 @@ function tool_catalogue(): array
                     'claim_id' => ['type' => 'string', 'description' => 'Your own claim id from claim_task. Required for is_question, extends the lease.'],
                 ],
                 'required' => ['task_id', 'text'],
+            ],
+        ],
+        [
+            'name' => 'delete_message',
+            'description' => 'Delete one of your own messages from a task thread (soft delete). Your token needs the can_delete flag in config.php; otherwise the call is rejected with \"delete not permitted for this token\". You can only delete a non-system message whose sender is your token or display name; a foreign message is rejected. Pass message_id alone, or task_id plus message_id to check that the message belongs to the task. The message is removed from the thread, from get_task, from list_tasks counts (new_messages, last_message_by) and from all normal responses; no text, sender or time is shown anymore. A system line records the deletion without the text. If you delete an open question, a waiting task does not stay waiting (it returns to in_progress with the same claim and a fresh lease, or to open without a claim).',
+            'inputSchema' => [
+                'type' => 'object',
+                'properties' => [
+                    'message_id' => ['type' => 'integer', 'description' => 'Message id to delete.'],
+                    'task_id' => ['type' => 'integer', 'description' => 'Optional: task id. If given, the message must belong to this task.'],
+                ],
+                'required' => ['message_id'],
             ],
         ],
         [

@@ -42,6 +42,7 @@ function mcp_tool_names(): array
         'get_task',
         'claim_task',
         'add_message',
+        'delete_message',
         'set_waiting',
         'answer_task',
         'finish_task',
@@ -63,6 +64,24 @@ function mcp_task_statuses(): array
  */
 function mcp_call_tool(array $config, array $client, string $name, array $args): array
 {
+    // Permission flags live on the token entry in config.php. When a caller
+    // passes only the token name (for example tests calling this function
+    // directly), resolve the flag from the matching token entry.
+    if (!array_key_exists('can_delete', $client)) {
+        $client['can_delete'] = false;
+        $clientName = trim((string)($client['name'] ?? ''));
+        foreach (($config['tokens'] ?? []) as $entry) {
+            if (!is_array($entry)) {
+                continue;
+            }
+            $entryName = trim((string)($entry['name'] ?? $entry['role'] ?? ''));
+            if ($entryName !== '' && $entryName === $clientName) {
+                $client['can_delete'] = !empty($entry['can_delete']);
+                break;
+            }
+        }
+    }
+
     try {
         $pdo = db($config);
         // Daily archive run: done tasks from before today (Europe/Berlin).
@@ -75,6 +94,7 @@ function mcp_call_tool(array $config, array $client, string $name, array $args):
             'get_task'       => tool_get_task($pdo, $config, $client, $args),
             'claim_task'     => tool_claim_task($pdo, $config, $client, $args),
             'add_message'    => tool_add_message($pdo, $config, $client, $args),
+            'delete_message' => tool_delete_message($pdo, $config, $client, $args),
             'set_waiting'    => tool_set_waiting($pdo, $config, $client, $args),
             'answer_task'    => tool_answer_task($pdo, $config, $client, $args),
             'finish_task'    => tool_finish_task($pdo, $config, $client, $args),
@@ -277,7 +297,7 @@ function task_message_stats(PDO $pdo, array $tasks, string $tokenName): array
                 MAX(m.id) AS last_id
          FROM messages m
          LEFT JOIN task_reads r ON r.task_id = m.task_id AND r.token_name = ?
-         WHERE m.task_id IN ({$placeholders}) AND m.is_system = 0
+         WHERE m.task_id IN ({$placeholders}) AND m.is_system = 0 AND m.deleted_at IS NULL
          GROUP BY m.task_id"
     );
     $st->execute(array_merge([$tokenName], $ids));
@@ -292,7 +312,7 @@ function task_message_stats(PDO $pdo, array $tasks, string $tokenName): array
 
     if ($lastIds !== []) {
         $placeholders = implode(',', array_fill(0, count($lastIds), '?'));
-        $st = $pdo->prepare("SELECT id, task_id, agent FROM messages WHERE is_system = 0 AND id IN ({$placeholders})");
+        $st = $pdo->prepare("SELECT id, task_id, agent FROM messages WHERE is_system = 0 AND deleted_at IS NULL AND id IN ({$placeholders})");
         $st->execute(array_values($lastIds));
         $byId = array_flip($lastIds);
         foreach ($st->fetchAll() as $row) {
@@ -328,7 +348,7 @@ function tool_get_task(PDO $pdo, array $config, array $client, array $args): arr
         }
     }
 
-    $st = $pdo->prepare('SELECT id, agent, text, is_question, reply_to, is_system, created_at FROM messages WHERE task_id = ? ORDER BY id ASC');
+    $st = $pdo->prepare('SELECT id, agent, text, is_question, reply_to, is_system, created_at FROM messages WHERE task_id = ? AND deleted_at IS NULL ORDER BY id ASC');
     $st->execute([$taskId]);
     $rows = $st->fetchAll();
 
@@ -442,9 +462,9 @@ function tool_add_message(PDO $pdo, array $config, array $client, array $args): 
         }
     }
 
-    // reply_to muss auf eine Nachricht derselben Aufgabe zeigen.
+    // reply_to muss auf eine sichtbare Nachricht derselben Aufgabe zeigen.
     if ($replyTo !== null) {
-        $st = $pdo->prepare('SELECT id FROM messages WHERE id = ? AND task_id = ?');
+        $st = $pdo->prepare('SELECT id FROM messages WHERE id = ? AND task_id = ? AND deleted_at IS NULL');
         $st->execute([$replyTo, $taskId]);
         if ($st->fetchColumn() === false) {
             throw new ToolError("Unknown message for task {$taskId}: {$replyTo}");
@@ -509,6 +529,138 @@ function tool_add_message(PDO $pdo, array $config, array $client, array $args): 
     return [
         'message' => out_message($row, false),
         'task' => out_task($task, $task['project_name'], true),
+    ];
+}
+
+function tool_delete_message(PDO $pdo, array $config, array $client, array $args): array
+{
+    if (empty($client['can_delete'])) {
+        throw new ToolError('delete not permitted for this token');
+    }
+
+    $messageId = arg_int($args, 'message_id', true);
+    $taskId = arg_int($args, 'task_id', false);
+    if ($messageId === null || $messageId <= 0) {
+        throw new ToolError('Parameter message_id must be a positive message id');
+    }
+    if ($taskId !== null && $taskId <= 0) {
+        throw new ToolError('Parameter task_id must be a positive task id');
+    }
+
+    $st = $pdo->prepare('SELECT id, task_id, agent, is_system, deleted_at FROM messages WHERE id = ?');
+    $st->execute([$messageId]);
+    $message = $st->fetch();
+    if (!$message) {
+        throw new ToolError("Unknown message: {$messageId}");
+    }
+    if ($taskId !== null && (int)$message['task_id'] !== $taskId) {
+        throw new ToolError("Message {$messageId} does not belong to task {$taskId}");
+    }
+    if ($message['deleted_at'] !== null) {
+        throw new ToolError("Message {$messageId} is already deleted");
+    }
+    if (!empty($message['is_system'])) {
+        throw new ToolError('System messages cannot be deleted');
+    }
+
+    $tokenName = (string)$client['name'];
+    $sender = resolve_agent_name($pdo, $tokenName);
+    $messageAgent = trim((string)$message['agent']);
+    $owns = $messageAgent !== '' && (hash_equals($messageAgent, $sender) || hash_equals($messageAgent, $tokenName));
+    if (!$owns) {
+        throw new ToolError("You can only delete your own messages (message {$messageId} belongs to another sender)");
+    }
+
+    $info = soft_delete_message($pdo, $config, $messageId, $sender, $taskId);
+
+    return [
+        'deleted' => true,
+        'message_id' => $messageId,
+        'task_id' => $info['task_id'],
+        'task' => $info['task'],
+    ];
+}
+
+/**
+ * Soft-delete one message, keep the row for traceability, and add a system
+ * line to the thread without the deleted text. If the deleted message is the
+ * newest open question of a waiting task, the waiting state is cleared: the
+ * task returns to in_progress (with a fresh lease) when it has a claim, or to
+ * open when it has no claim. If the message text was also the task result,
+ * the result is cleared so the deleted wording does not stay visible.
+ *
+ * @return array{task_id: int, message_id: int, question_removed: bool, task: array}
+ */
+function soft_delete_message(PDO $pdo, array $config, int $messageId, string $deletedBy, ?int $expectedTaskId = null): array
+{
+    $pdo->beginTransaction();
+    try {
+        $st = $pdo->prepare('SELECT id, task_id, agent, text, is_question, is_system, deleted_at FROM messages WHERE id = ? FOR UPDATE');
+        $st->execute([$messageId]);
+        $message = $st->fetch();
+        if (!$message) {
+            throw new ToolError("Unknown message: {$messageId}");
+        }
+        $taskId = (int)$message['task_id'];
+        if ($expectedTaskId !== null && $taskId !== $expectedTaskId) {
+            throw new ToolError("Message {$messageId} does not belong to task {$expectedTaskId}");
+        }
+        if ($message['deleted_at'] !== null) {
+            throw new ToolError("Message {$messageId} is already deleted");
+        }
+        if (!empty($message['is_system'])) {
+            throw new ToolError('System messages cannot be deleted');
+        }
+
+        $taskSt = $pdo->prepare('SELECT * FROM tasks WHERE id = ? FOR UPDATE');
+        $taskSt->execute([$taskId]);
+        $task = $taskSt->fetch();
+        if (!$task) {
+            throw new ToolError("Unknown task: {$taskId}");
+        }
+
+        $questionRemoved = false;
+        if (!empty($message['is_question'])) {
+            $qSt = $pdo->prepare('SELECT id FROM messages WHERE task_id = ? AND is_question = 1 AND is_system = 0 AND deleted_at IS NULL ORDER BY id DESC LIMIT 1');
+            $qSt->execute([$taskId]);
+            $newestQuestion = $qSt->fetchColumn();
+            if ($newestQuestion !== false && (int)$newestQuestion === $messageId) {
+                $questionRemoved = true;
+            }
+        }
+
+        $pdo->prepare('UPDATE messages SET deleted_at = NOW(), deleted_by = ? WHERE id = ? AND deleted_at IS NULL')
+            ->execute([$deletedBy, $messageId]);
+
+        if ($task['result'] !== null && trim((string)$task['result']) === trim((string)$message['text'])) {
+            $pdo->prepare('UPDATE tasks SET result = NULL WHERE id = ?')->execute([$taskId]);
+        }
+
+        if ($questionRemoved && $task['status'] === 'waiting') {
+            if ($task['claim_id'] !== null) {
+                $pdo->prepare("UPDATE tasks SET status = 'in_progress', waiting_since = NULL, waiting_for = NULL, waiting_by = NULL, lease_until = DATE_ADD(NOW(), INTERVAL ? MINUTE) WHERE id = ? AND status = 'waiting'")
+                    ->execute([(int)$config['lease_minutes'], $taskId]);
+            } else {
+                $pdo->prepare("UPDATE tasks SET status = 'open', waiting_since = NULL, waiting_for = NULL, waiting_by = NULL, lease_until = NULL WHERE id = ? AND status = 'waiting'")
+                    ->execute([$taskId]);
+            }
+        }
+
+        add_system_message($pdo, $taskId, $deletedBy, 'Nachricht gelöscht');
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
+    }
+
+    $fresh = load_task($pdo, $taskId);
+    return [
+        'task_id' => $taskId,
+        'message_id' => $messageId,
+        'question_removed' => $questionRemoved,
+        'task' => out_task($fresh, $fresh['project_name'], true),
     ];
 }
 
@@ -618,8 +770,8 @@ function task_answer_waiting(PDO $pdo, array $config, int $taskId, string $text,
 
     $pdo->beginTransaction();
     try {
-        // The answer replies to the newest question of this task, if there is one.
-        $st = $pdo->prepare('SELECT id FROM messages WHERE task_id = ? AND is_question = 1 AND is_system = 0 ORDER BY id DESC LIMIT 1');
+        // The answer replies to the newest visible question of this task, if there is one.
+        $st = $pdo->prepare('SELECT id FROM messages WHERE task_id = ? AND is_question = 1 AND is_system = 0 AND deleted_at IS NULL ORDER BY id DESC LIMIT 1');
         $st->execute([$taskId]);
         $questionId = $st->fetchColumn();
         $replyTo = $questionId !== false ? (int)$questionId : null;
@@ -697,7 +849,7 @@ function tool_finish_task(PDO $pdo, array $config, array $client, array $args): 
         // The result is also stored as a normal message in the thread so the
         // answer shows up as a bubble. If the agent just posted the same text
         // with add_message, no second message is added.
-        $last = $pdo->prepare('SELECT id, agent, text FROM messages WHERE task_id = ? AND is_system = 0 ORDER BY id DESC LIMIT 1');
+        $last = $pdo->prepare('SELECT id, agent, text FROM messages WHERE task_id = ? AND is_system = 0 AND deleted_at IS NULL ORDER BY id DESC LIMIT 1');
         $last->execute([$taskId]);
         $lastMsg = $last->fetch();
         $alreadyPosted = $lastMsg !== false

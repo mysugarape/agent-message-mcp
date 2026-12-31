@@ -597,6 +597,30 @@ details.fold > summary:hover { color: var(--text); border-color: var(--border-st
   .chat-text { font-size: .93rem; }
 }
 
+/* Message delete controls (overview only) */
+.btn-danger-ghost {
+  min-height: 30px; padding: 5px 10px; font-size: .78rem;
+  background: transparent; color: var(--failed-fg); border-color: var(--border-strong);
+}
+.btn-danger-ghost:hover { background: var(--failed-bg); border-color: transparent; }
+.chat-delete { font-size: .68rem; color: var(--faint); }
+.chat-delete > summary {
+  display: inline-flex; padding: 2px 6px; border-radius: 6px; cursor: pointer;
+  list-style: none; user-select: none;
+}
+.chat-delete > summary::-webkit-details-marker { display: none; }
+.chat-delete > summary:hover { color: var(--failed-fg); }
+.chat-delete-form {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px;
+  padding: 7px 9px; border-radius: 10px; background: var(--surface); border: 1px solid var(--border);
+}
+.chat-delete-confirm { margin: 0; font-size: .76rem; font-weight: 600; color: var(--text); }
+.chat-deleted { display: flex; justify-content: center; margin: 8px 0; list-style: none; }
+.chat-deleted-note {
+  display: inline-flex; padding: 3px 12px; border-radius: 999px; font-size: .74rem; font-style: italic;
+  color: var(--faint); background: var(--surface-2); border: 1px dashed var(--border-strong);
+}
+
 /* System lines in the thread */
 .chat-system { display: flex; justify-content: center; margin: 10px 0; list-style: none; }
 .chat-system-text {
@@ -699,6 +723,7 @@ $loggedIn = !empty($_SESSION['view_ok']);
 $loginError = '';
 $agentError = '';
 $answerError = '';
+$deleteError = '';
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     $action = (string)($_POST['action'] ?? '');
@@ -758,6 +783,46 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                     http_response_code(500);
                     $answerError = 'Antwort konnte nicht gespeichert werden.';
                     error_log('agent-board: uebersicht answer task error: ' . $ex->getMessage());
+                }
+            }
+        }
+    } elseif ($action === 'delete_message') {
+        if (!$loggedIn) {
+            http_response_code(403);
+            $loginError = 'Bitte zuerst anmelden.';
+        } else {
+            $messageId = isset($_POST['message_id']) && ctype_digit((string)$_POST['message_id']) ? (int)$_POST['message_id'] : 0;
+            $taskId = isset($_POST['task_id']) && ctype_digit((string)$_POST['task_id']) ? (int)$_POST['task_id'] : 0;
+            $confirmed = (string)($_POST['confirm'] ?? '') === '1';
+            if ($messageId <= 0 || $taskId <= 0) {
+                http_response_code(400);
+                $deleteError = 'Ungültige Anfrage.';
+            } elseif (!$confirmed) {
+                http_response_code(400);
+                $deleteError = 'Bitte das Löschen bestätigen.';
+            } else {
+                try {
+                    soft_delete_message(db($config), $config, $messageId, 'Dev', $taskId);
+                    header('Location: uebersicht.php?deleted=' . $messageId . '&open=' . $taskId . '#task-' . $taskId, true, 303);
+                    exit;
+                } catch (ToolError $ex) {
+                    http_response_code(400);
+                    $msg = $ex->getMessage();
+                    if (str_contains($msg, 'already deleted')) {
+                        $deleteError = 'Die Nachricht ist bereits gelöscht.';
+                    } elseif (str_contains($msg, 'System messages')) {
+                        $deleteError = 'Systemzeilen können nicht gelöscht werden.';
+                    } elseif (str_contains($msg, 'Unknown message')) {
+                        $deleteError = 'Die Nachricht wurde nicht gefunden.';
+                    } elseif (str_contains($msg, 'does not belong')) {
+                        $deleteError = 'Die Nachricht gehört nicht zu dieser Aufgabe.';
+                    } else {
+                        $deleteError = 'Nachricht konnte nicht gelöscht werden.';
+                    }
+                } catch (Throwable $ex) {
+                    http_response_code(500);
+                    $deleteError = 'Nachricht konnte nicht gelöscht werden.';
+                    error_log('agent-board: uebersicht delete message error: ' . $ex->getMessage());
                 }
             }
         }
@@ -937,12 +1002,20 @@ function render_task_thread(array $task, array $msgs, string $dbNow, bool $archi
     $msgCount = count($msgs);
     $lastContent = null;
     for ($li = $msgCount - 1; $li >= 0; $li--) {
-        if (empty($msgs[$li]['is_system'])) {
+        if (empty($msgs[$li]['is_system']) && empty($msgs[$li]['deleted_at'])) {
             $lastContent = $msgs[$li];
             break;
         }
     }
-    $lastMsg = $lastContent ?? ($msgCount > 0 ? $msgs[$msgCount - 1] : null);
+    $lastMsg = $lastContent;
+    if ($lastMsg === null) {
+        for ($li = $msgCount - 1; $li >= 0; $li--) {
+            if (empty($msgs[$li]['deleted_at'])) {
+                $lastMsg = $msgs[$li];
+                break;
+            }
+        }
+    }
     $threadStuck = $status === 'in_progress' && $task['lease_until'] !== null && (string)$task['lease_until'] < $dbNow;
     $lastAgent = $lastMsg !== null ? trim((string)$lastMsg['agent']) : '';
     if ($lastAgent === '') {
@@ -954,7 +1027,7 @@ function render_task_thread(array $task, array $msgs, string $dbNow, bool $archi
     $resultInThread = false;
     if ($resultText !== '') {
         foreach ($msgs as $msg) {
-            if (trim((string)$msg['text']) === $resultText) {
+            if (empty($msg['deleted_at']) && trim((string)$msg['text']) === $resultText) {
                 $resultInThread = true;
                 break;
             }
@@ -1015,7 +1088,7 @@ Offen für Antworten – neue Nachrichten bleiben in diesem Thread.
     $answeredIds = [];
     $lastRegularId = 0;
     foreach ($msgs as $msg) {
-        if (!empty($msg['is_system'])) {
+        if (!empty($msg['is_system']) || !empty($msg['deleted_at'])) {
             continue;
         }
         $lastRegularId = (int)$msg['id'];
@@ -1036,6 +1109,10 @@ Offen für Antworten – neue Nachrichten bleiben in diesem Thread.
 ?>
 <ol class="chat" aria-label="Nachrichten">
 <?php foreach ($msgs as $mi => $msg): ?>
+<?php
+    if (!empty($msg['deleted_at'])): ?>
+<li class="chat-deleted"><span class="chat-deleted-note">Nachricht gelöscht</span></li>
+<?php continue; endif; ?>
 <?php
     $agent = trim((string)$msg['agent']);
     if ($agent === '') {
@@ -1082,6 +1159,20 @@ Offen für Antworten – neue Nachrichten bleiben in diesem Thread.
 <?php endif; ?>
 <p class="chat-text"><?= chat_format((string)$msg['text']) ?></p>
 </div>
+<?php if (!$archiveReadOnly): ?>
+<details class="chat-delete">
+<summary>Löschen</summary>
+<form class="chat-delete-form" method="post" action="uebersicht.php">
+<input type="hidden" name="action" value="delete_message">
+<input type="hidden" name="csrf" value="<?= e((string)$_SESSION['csrf']) ?>">
+<input type="hidden" name="task_id" value="<?= $tid ?>">
+<input type="hidden" name="message_id" value="<?= (int)$msg['id'] ?>">
+<input type="hidden" name="confirm" value="1">
+<p class="chat-delete-confirm">Nachricht wirklich löschen?</p>
+<button class="btn btn-danger-ghost" type="submit">Ja, löschen</button>
+</form>
+</details>
+<?php endif; ?>
 </div>
 <?php if ($side === 'right'): ?><span class="chat-avatar" aria-hidden="true"><?= e($initial) ?></span><?php endif; ?>
 </li>
@@ -1303,7 +1394,7 @@ try {
 
     // Sortierung nach letzter Aktivität: neueste Nachricht, sonst letzte Änderung.
     $sql = 'SELECT t.*, p.name AS project_name,
-                   (SELECT MAX(m.created_at) FROM messages m WHERE m.task_id = t.id) AS last_message_at
+                   (SELECT MAX(m.created_at) FROM messages m WHERE m.task_id = t.id AND m.deleted_at IS NULL) AS last_message_at
             FROM tasks t JOIN projects p ON p.id = t.project_id';
     $where = ['t.archived_at IS NULL'];
     $params = [];
@@ -1360,10 +1451,11 @@ $newTasks = [];
 foreach ($tasks as $task) {
     $tid = (int)$task['id'];
     $msgs = $messagesByTask[$tid] ?? [];
-    if ($msgs === []) {
+    $visibleMsgs = array_values(array_filter($msgs, static fn(array $m): bool => empty($m['deleted_at'])));
+    if ($visibleMsgs === []) {
         continue;
     }
-    $lastId = (int)$msgs[count($msgs) - 1]['id'];
+    $lastId = (int)$visibleMsgs[count($visibleMsgs) - 1]['id'];
     $prev = $hasSeen && isset($seen[$tid]) ? (int)$seen[$tid] : null;
     if ($hasSeen && $prev !== null && $lastId > $prev && $tid !== $openedTask) {
         $newTasks[$tid] = true;
@@ -1426,6 +1518,12 @@ page_head('Übersicht', $activeCss);
 <?php if (isset($_GET['answered']) && ctype_digit((string)$_GET['answered'])): ?>
 <p class="saved-note" role="status">Antwort gespeichert.</p>
 <?php endif; ?>
+<?php if (isset($_GET['deleted']) && ctype_digit((string)$_GET['deleted'])): ?>
+<p class="saved-note" role="status">Nachricht gelöscht.</p>
+<?php endif; ?>
+<?php if ($deleteError !== ''): ?>
+<p class="error-box" role="alert"><?= e($deleteError) ?></p>
+<?php endif; ?>
 
 <section class="panel queue-panel" aria-labelledby="queue-title">
 <h2 class="queue-title" id="queue-title">Wartet auf Antwort <span class="status-count"><?= count($queueTasks) ?></span></h2>
@@ -1440,14 +1538,14 @@ page_head('Übersicht', $activeCss);
     $qmsgs = $queueMessagesByTask[$qtid] ?? [];
     $qText = '';
     for ($qi = count($qmsgs) - 1; $qi >= 0; $qi--) {
-        if (!empty($qmsgs[$qi]['is_question']) && empty($qmsgs[$qi]['is_system'])) {
+        if (!empty($qmsgs[$qi]['is_question']) && empty($qmsgs[$qi]['is_system']) && empty($qmsgs[$qi]['deleted_at'])) {
             $qText = (string)$qmsgs[$qi]['text'];
             break;
         }
     }
     if ($qText === '') {
         for ($qi = count($qmsgs) - 1; $qi >= 0; $qi--) {
-            if (empty($qmsgs[$qi]['is_system'])) {
+            if (empty($qmsgs[$qi]['is_system']) && empty($qmsgs[$qi]['deleted_at'])) {
                 $qText = (string)$qmsgs[$qi]['text'];
                 break;
             }
@@ -1536,12 +1634,20 @@ Andere Filter wählen oder <a href="uebersicht.php">alle anzeigen</a>.
     $msgs = $messagesByTask[$tid] ?? [];
     $lastContent = null;
     for ($li = count($msgs) - 1; $li >= 0; $li--) {
-        if (empty($msgs[$li]['is_system'])) {
+        if (empty($msgs[$li]['is_system']) && empty($msgs[$li]['deleted_at'])) {
             $lastContent = $msgs[$li];
             break;
         }
     }
-    $lastMsg = $lastContent ?? ($msgs !== [] ? $msgs[count($msgs) - 1] : null);
+    $lastMsg = $lastContent;
+    if ($lastMsg === null) {
+        for ($li = count($msgs) - 1; $li >= 0; $li--) {
+            if (empty($msgs[$li]['deleted_at'])) {
+                $lastMsg = $msgs[$li];
+                break;
+            }
+        }
+    }
     $lastAgent = $lastMsg !== null ? trim((string)$lastMsg['agent']) : '';
     if ($lastAgent === '') {
         $lastAgent = $lastMsg !== null ? 'Unbekannt' : '';
