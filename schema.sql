@@ -42,6 +42,8 @@ CREATE TABLE tasks (
 -- Löschen einer Aufgabe sauber kaskadiert).
 -- is_system: 1 = Statuszeile (übernommen, wartet auf Antwort, Antwort erhalten,
 -- erledigt, abgebrochen); agent ist dann der Auslöser.
+-- deleted_at / deleted_by: soft delete. Deleted messages stay in the database
+-- for traceability, but all normal queries hide them.
 CREATE TABLE messages (
     id          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     task_id     INT UNSIGNED NOT NULL,
@@ -50,6 +52,8 @@ CREATE TABLE messages (
     is_question TINYINT(1) NOT NULL DEFAULT 0,
     reply_to    BIGINT UNSIGNED NULL,
     is_system   TINYINT(1) NOT NULL DEFAULT 0,
+    deleted_at  DATETIME NULL,
+    deleted_by  VARCHAR(100) NULL,
     created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
     KEY idx_messages_task (task_id, id),
