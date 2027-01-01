@@ -1314,9 +1314,10 @@ function attachment_validate_file(string $path, string $originalName, int $size)
         'txt'  => ['mime' => 'text/plain', 'detect' => ['text/plain']],
         'md'   => ['mime' => 'text/markdown', 'detect' => ['text/markdown', 'text/plain', 'text/x-markdown']],
         'zip'  => ['mime' => 'application/zip', 'detect' => ['application/zip', 'application/x-zip-compressed']],
+        'csv'  => ['mime' => 'text/csv', 'detect' => ['text/csv', 'application/csv', 'application/vnd.ms-excel', 'text/x-csv', 'text/plain']],
     ];
     if ($ext === '' || !isset($allowed[$ext])) {
-        throw new ToolError('File type not allowed. Allowed: png, jpg, jpeg, gif, webp, pdf, txt, md, zip');
+        throw new ToolError('File type not allowed. Allowed: png, jpg, jpeg, gif, webp, pdf, txt, md, zip, csv');
     }
     $detected = '';
     if (class_exists('finfo')) {
@@ -1330,7 +1331,7 @@ function attachment_validate_file(string $path, string $originalName, int $size)
             $detected = '';
         }
     }
-    $textExt = in_array($ext, ['txt', 'md'], true);
+    $textExt = in_array($ext, ['txt', 'md', 'csv'], true);
     if ($detected !== '') {
         $matches = in_array($detected, $allowed[$ext]['detect'], true)
             || ($textExt && (str_starts_with($detected, 'text/') || $detected === 'application/octet-stream'));

@@ -134,6 +134,21 @@ check('download_attachment by token returns bytes', $downToken['ok'] && base64_d
 $wrongTask = tool('download_attachment', ['attachment_id' => $attId, 'task_id' => 999999], 'web');
 check('download with wrong task is rejected', !$wrongTask['ok'] && str_contains($wrongTask['text'], 'does not belong'), $wrongTask['text']);
 
+// --- CSV attachment ----------------------------------------------------------
+$csvBytes = "id;name;note\n1;\"Ä, ö\";ok\n2;Test;fine\n";
+$createdCsv = tool('create_attachment', [
+    'task_id' => $tid,
+    'message_id' => $mid,
+    'filename' => 'export.csv',
+    'content_base64' => base64_encode($csvBytes),
+], 'web');
+$csvAtt = $createdCsv['data']['attachment'] ?? [];
+check('create csv attachment succeeds', $createdCsv['ok'] && isset($csvAtt['id']), $createdCsv['text']);
+check('csv metadata is correct', ($csvAtt['filename'] ?? '') === 'export.csv' && ($csvAtt['mime_type'] ?? '') === 'text/csv' && (int)($csvAtt['size_bytes'] ?? 0) === strlen($csvBytes) && (int)($csvAtt['message_id'] ?? 0) === $mid, json_encode($csvAtt));
+check('csv attachment has no preview url', array_key_exists('preview_url', $csvAtt) && $csvAtt['preview_url'] === null, json_encode($csvAtt));
+$downCsv = tool('download_attachment', ['attachment_id' => (int)($csvAtt['id'] ?? 0)], 'lokal');
+check('csv download_attachment returns exact bytes', $downCsv['ok'] && base64_decode((string)($downCsv['data']['content_base64'] ?? ''), true) === $csvBytes, $downCsv['text']);
+
 // --- attach to a message -----------------------------------------------------
 $msgCreated = tool('create_attachment', [
     'task_id' => $tid,

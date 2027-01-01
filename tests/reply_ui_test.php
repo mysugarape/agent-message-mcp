@@ -131,7 +131,7 @@ check('overview keeps attachment CSP', stripos($page['headers'], "Content-Securi
 check('every normal message has a visible reply button', substr_count($thread, '<summary>Antworten</summary>') === 3, 'count=' . substr_count($thread, '<summary>Antworten</summary>'));
 check('reply forms target the three normal messages', str_contains($thread, 'name="reply_to" value="' . $m1 . '"') && str_contains($thread, 'name="reply_to" value="' . $m2 . '"') && str_contains($thread, 'name="reply_to" value="' . $m3 . '"'));
 check('deleted and system messages have no reply form', !str_contains($thread, 'name="reply_to" value="' . $m4 . '"') && !str_contains($thread, 'name="reply_to" value="' . $m5 . '"'));
-check('reply form uploads files with the normal allowed types', str_contains($thread, 'value="reply_message"') && str_contains($thread, 'enctype="multipart/form-data"') && str_contains($thread, 'name="text"') && str_contains($thread, 'name="attachment"') && str_contains($thread, 'accept=".png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,.md,.zip"'));
+check('reply form uploads files with the normal allowed types', str_contains($thread, 'value="reply_message"') && str_contains($thread, 'enctype="multipart/form-data"') && str_contains($thread, 'name="text"') && str_contains($thread, 'name="attachment"') && str_contains($thread, 'accept=".png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,.md,.zip,.csv"'));
 $posM1 = strpos($thread, 'Erste Nachricht von Buffy');
 $posM2 = strpos($thread, 'Antwort von Buddy auf Buffy');
 $posM3 = strpos($thread, 'Spätere Nachricht nach Buddys Antwort');
@@ -197,6 +197,35 @@ check('image preview is shown in the reply', str_contains($thread3, '<img class=
 $preview = req('GET', $downloadBase . '?token=' . $attToken . '&preview=1');
 check('preview endpoint returns the image inline', $preview['status'] === 200 && $preview['body'] === $pngBytes && stripos($preview['headers'], 'Content-Type: image/png') !== false && stripos($preview['headers'], 'Content-Disposition: inline;') !== false, $preview['headers']);
 
+// --- reply with CSV ---------------------------------------------------------
+$csvBytes = "id;name;note\n1;\"Ä, ö\";ok\n2;Test;fine\n";
+$tmpCsv = tempnam(sys_get_temp_dir(), 'reply_csv_');
+file_put_contents($tmpCsv, $csvBytes);
+$withCsv = req('POST', $base, [
+    'action' => 'reply_message',
+    'csrf' => $token,
+    'task_id' => $tid,
+    'reply_to' => $m1,
+    'text' => 'Dev Antwort mit CSV',
+    'attachment' => new CURLFile($tmpCsv, 'text/csv', 'antwort.csv'),
+], $jar);
+check('reply with csv redirects', $withCsv['status'] === 303 && preg_match('/[?&]replied=(\d+)/', $withCsv['headers'], $mCsv) === 1, $withCsv['status'] . ' ' . $withCsv['headers']);
+$csvReplyId = (int)($mCsv[1] ?? 0);
+$csvReply = $csvReplyId > 0 ? $pdo->query("SELECT * FROM messages WHERE id = {$csvReplyId}")->fetch() : false;
+check('csv reply is stored with reply_to', $csvReply && $csvReply['agent'] === 'Dev' && $csvReply['text'] === 'Dev Antwort mit CSV' && (int)$csvReply['reply_to'] === $m1, json_encode($csvReply));
+$csvAtt = $pdo->query("SELECT * FROM attachments WHERE message_id = {$csvReplyId} ORDER BY id DESC LIMIT 1")->fetch();
+check('csv attachment belongs to the new reply message', $csvAtt && $csvAtt['filename'] === 'antwort.csv' && $csvAtt['uploaded_by'] === 'Dev' && $csvAtt['mime_type'] === 'text/csv' && (int)$csvAtt['size_bytes'] === strlen($csvBytes) && (int)$csvAtt['task_id'] === $tid, json_encode($csvAtt));
+$csvAttId = (int)($csvAtt['id'] ?? 0);
+$csvToken = (string)($csvAtt['token'] ?? '');
+$csvFilePath = attachment_file_path($csvToken);
+clearstatcache(true, $csvFilePath);
+check('csv reply attachment file is stored byte-exact', $csvFilePath !== '' && is_file($csvFilePath) && file_get_contents($csvFilePath) === $csvBytes);
+$pageCsv = req('GET', $base . '?open=' . $tid, null, $jar);
+$threadCsv = article($pageCsv['body'], $tid);
+check('csv reply shows file entry without image preview', str_contains($threadCsv, 'antwort.csv') && str_contains($threadCsv, 'download.php?token=' . $csvToken) && !str_contains($threadCsv, '<img class="attachment-thumb" src="download.php?token=' . $csvToken . '&amp;preview=1"'));
+$csvDownload = req('GET', $downloadBase . '?token=' . $csvToken);
+check('csv reply download returns exact bytes with text/csv attachment', $csvDownload['status'] === 200 && $csvDownload['body'] === $csvBytes && stripos($csvDownload['headers'], 'Content-Type: text/csv; charset=utf-8') !== false && stripos($csvDownload['headers'], 'Content-Disposition: attachment;') !== false && stripos($csvDownload['headers'], 'X-Content-Type-Options: nosniff') !== false, $csvDownload['headers']);
+
 // --- nested reply to a reply ------------------------------------------------
 $nested = req('POST', $base, ['action' => 'reply_message', 'csrf' => $token, 'task_id' => $tid, 'reply_to' => $m2, 'text' => 'Antwort auf Antwort'], $jar);
 check('reply to a reply redirects', $nested['status'] === 303, (string)$nested['status']);
@@ -249,7 +278,15 @@ if ($attId > 0) {
         @unlink($filePath);
     }
 }
+if ($csvAttId > 0) {
+    try {
+        attachment_delete_row($pdo, $config, null, $csvAttId, $tid, true);
+    } catch (Throwable $e) {
+        @unlink($csvFilePath);
+    }
+}
 @unlink($tmpPng);
+@unlink($tmpCsv);
 @unlink($tmpPhp);
 
 echo "Reply UI tests: {$passed} passed, {$failed} failed\n";

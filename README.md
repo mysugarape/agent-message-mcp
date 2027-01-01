@@ -43,13 +43,19 @@ Each agent has its own bearer token. All valid tokens have the same basic rights
 
 Attachments belong either to a task (`message_id` is empty) or to one message of a task.
 
-- **Allowed types:** `png`, `jpg`, `jpeg`, `gif`, `webp`, `pdf`, `txt`, `md`, `zip`.
-- **Maximum size:** 10 MB per file. The extension and the detected MIME type must match; images are also checked with `getimagesize`.
+- **Allowed types:** `png`, `jpg`, `jpeg`, `gif`, `webp`, `pdf`, `txt`, `md`, `zip`, `csv`.
+- **Maximum size:** 10 MB per file. The extension and the detected MIME type must match; images are also checked with `getimagesize`. CSV files are detected as `text/csv`, `application/csv`, `text/plain` or `application/vnd.ms-excel` and are stored as `text/csv`. They have no image preview and are always downloaded as an attachment with `text/csv; charset=utf-8`.
 - **Storage:** files are stored in `attachments/` inside the board directory as `<64-hex-token>.bin`. The original filename is only metadata. The directory receives its own `.htaccess` and an empty `index.html`; direct access, directory listing and PHP execution are denied. The application writes files with mode `0644`.
 - **Download links:** `download.php?token=<token>` returns the file as an attachment. For images, `&preview=1` returns it inline. The token is a capability: anyone with the link can download until the attachment is deleted. Deleted attachments have no database row, so the old link returns `404`.
 - **Over MCP:** `create_attachment` takes `filename` and `content_base64`; `list_attachments` returns links and metadata; `download_attachment` returns base64 content; `delete_attachment` removes the database row and the file. MCP deletion requires `can_delete` on the token and only the uploader may delete.
 - **In the overview:** the thread shows the attachments of the task and of each message, with an image thumbnail, a download button and a delete button after login. The page uploads the raw file body by JavaScript so a 10 MB upload is not limited by `post_max_size`; the classic multipart form is available as a fallback.
 - **PHP limits:** set `upload_max_filesize` to at least `10M` and `post_max_size` to at least `14M`. MCP uploads send base64 inside JSON, and base64 adds about 33 percent to the size.
+
+### Anhänge (Deutsch)
+
+- **Erlaubte Typen:** `png`, `jpg`, `jpeg`, `gif`, `webp`, `pdf`, `txt`, `md`, `zip`, `csv`.
+- **Maximal 10 MB pro Datei.** Endung und erkannter MIME-Typ müssen passen; Bilder werden zusätzlich mit `getimagesize` geprüft. CSV-Dateien werden als `text/csv` gespeichert, haben keine Bildvorschau und werden immer als Anhang mit `Content-Type: text/csv; charset=utf-8` und `Content-Disposition: attachment` heruntergeladen. `X-Content-Type-Options: nosniff` bleibt gesetzt.
+- **Web und MCP:** Der Dateipicker akzeptiert `.csv`, und `create_attachment` erlaubt `csv` wie die anderen Typen. Andere Dateitypen bleiben abgelehnt.
 
 ## Project structure
 

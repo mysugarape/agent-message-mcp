@@ -788,7 +788,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && (string)($_GET['action']
         if (str_contains($msg, 'too large')) {
             $rawRespond(413, ['ok' => false, 'error' => 'Die Datei ist zu groß (maximal 10 MB).']);
         } elseif (str_contains($msg, 'type not allowed')) {
-            $rawRespond(400, ['ok' => false, 'error' => 'Dateityp nicht erlaubt. Erlaubt: png, jpg, jpeg, gif, webp, pdf, txt, md, zip.']);
+            $rawRespond(400, ['ok' => false, 'error' => 'Dateityp nicht erlaubt. Erlaubt: png, jpg, jpeg, gif, webp, pdf, txt, md, zip, csv.']);
         } elseif (str_contains($msg, 'does not match') || str_contains($msg, 'Invalid image')) {
             $rawRespond(400, ['ok' => false, 'error' => 'Der Dateiinhalt passt nicht zum Dateityp.']);
         } elseif (str_contains($msg, 'Unknown task') || str_contains($msg, 'Unknown message')) {
@@ -909,7 +909,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                             if (str_contains($msg, 'too large')) {
                                 $replyError = 'Die Datei ist zu groß (maximal 10 MB).';
                             } elseif (str_contains($msg, 'type not allowed')) {
-                                $replyError = 'Dateityp nicht erlaubt. Erlaubt: png, jpg, jpeg, gif, webp, pdf, txt, md, zip.';
+                                $replyError = 'Dateityp nicht erlaubt. Erlaubt: png, jpg, jpeg, gif, webp, pdf, txt, md, zip, csv.';
                             } elseif (str_contains($msg, 'does not match') || str_contains($msg, 'Invalid image')) {
                                 $replyError = 'Der Dateiinhalt passt nicht zum Dateityp.';
                             } else {
@@ -983,7 +983,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                         } elseif (str_contains($msg, 'too large')) {
                             $replyError = 'Die Datei ist zu groß (maximal 10 MB).';
                         } elseif (str_contains($msg, 'type not allowed')) {
-                            $replyError = 'Dateityp nicht erlaubt. Erlaubt: png, jpg, jpeg, gif, webp, pdf, txt, md, zip.';
+                            $replyError = 'Dateityp nicht erlaubt. Erlaubt: png, jpg, jpeg, gif, webp, pdf, txt, md, zip, csv.';
                         } elseif (str_contains($msg, 'does not match') || str_contains($msg, 'Invalid image')) {
                             $replyError = 'Der Dateiinhalt passt nicht zum Dateityp.';
                         } else {
@@ -1083,7 +1083,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                     if (str_contains($msg, 'too large')) {
                         $attachmentError = 'Die Datei ist zu groß (maximal 10 MB).';
                     } elseif (str_contains($msg, 'type not allowed')) {
-                        $attachmentError = 'Dateityp nicht erlaubt. Erlaubt: png, jpg, jpeg, gif, webp, pdf, txt, md, zip.';
+                        $attachmentError = 'Dateityp nicht erlaubt. Erlaubt: png, jpg, jpeg, gif, webp, pdf, txt, md, zip, csv.';
                     } elseif (str_contains($msg, 'does not match') || str_contains($msg, 'Invalid image')) {
                         $attachmentError = 'Der Dateiinhalt passt nicht zum Dateityp.';
                     } elseif (str_contains($msg, 'Unknown task') || str_contains($msg, 'Unknown message')) {
@@ -1443,9 +1443,9 @@ function render_attachment_upload(int $taskId, int $messageId, string $label): v
 <input type="hidden" name="csrf" value="<?= e((string)$_SESSION['csrf']) ?>">
 <input type="hidden" name="task_id" value="<?= $taskId ?>">
 <?php if ($messageId > 0): ?><input type="hidden" name="message_id" value="<?= $messageId ?>"><?php endif; ?>
-<input type="file" name="attachment" accept=".png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,.md,.zip" required>
+<input type="file" name="attachment" accept=".png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,.md,.zip,.csv" required>
 <button class="btn btn-ghost" type="submit">Hochladen</button>
-<p class="attachment-upload-hint">Erlaubt: png, jpg, jpeg, gif, webp, pdf, txt, md, zip. Maximal 10 MB.</p>
+<p class="attachment-upload-hint">Erlaubt: png, jpg, jpeg, gif, webp, pdf, txt, md, zip, csv. Maximal 10 MB.</p>
 <span class="attachment-upload-error" role="alert"></span>
 </form>
 </details>
@@ -1672,10 +1672,10 @@ Offen für Antworten – neue Nachrichten bleiben in diesem Thread.
 <input type="hidden" name="reply_to" value="<?= $msgId ?>">
 <textarea name="text" rows="2" required placeholder="Antwort an <?= e($agent) ?> …"><?= $isReplyError ? e($replyDraft) : '' ?></textarea>
 <div class="chat-reply-row">
-<label class="chat-reply-file"><span>Bild oder Datei (optional)</span><input type="file" name="attachment" accept=".png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,.md,.zip"></label>
+<label class="chat-reply-file"><span>Bild oder Datei (optional)</span><input type="file" name="attachment" accept=".png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,.md,.zip,.csv"></label>
 <button class="btn" type="submit">Antwort senden</button>
 </div>
-<p class="attachment-upload-hint">Erlaubt: png, jpg, jpeg, gif, webp, pdf, txt, md, zip. Maximal 10 MB.</p>
+<p class="attachment-upload-hint">Erlaubt: png, jpg, jpeg, gif, webp, pdf, txt, md, zip, csv. Maximal 10 MB.</p>
 </form>
 </details>
 <?php endif; ?>

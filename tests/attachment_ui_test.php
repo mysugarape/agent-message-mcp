@@ -122,7 +122,7 @@ check('overview returns 200 after login', $page['status'] === 200);
 $csrf = csrf($page['body']);
 check('overview has csrf', $csrf !== '');
 $thread = article($page['body'], $tid);
-check('thread shows upload forms for task and message', str_contains($thread, 'value="upload_attachment"') && str_contains($thread, 'enctype="multipart/form-data"') && str_contains($thread, 'name="attachment"') && str_contains($thread, 'accept=".png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,.md,.zip"'), 'task=' . substr($thread, 0, 300));
+check('thread shows upload forms for task and message', str_contains($thread, 'value="upload_attachment"') && str_contains($thread, 'enctype="multipart/form-data"') && str_contains($thread, 'name="attachment"') && str_contains($thread, 'accept=".png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,.md,.zip,.csv"'), 'task=' . substr($thread, 0, 300));
 check('upload form has task and message target', str_contains($thread, 'name="message_id" value="' . $mid . '"') && substr_count($thread, 'value="upload_attachment"') >= 2);
 
 // --- unauthenticated upload/delete are rejected ------------------------------
@@ -187,6 +187,32 @@ $page3 = req('GET', $base . '?open=' . $tid, null, $jar);
 $thread3 = article($page3['body'], $tid);
 check('message attachment is visible in thread with download button', str_contains($thread3, 'notiz.txt') && str_contains($thread3, 'value="' . $msgAttId . '"') && str_contains($thread3, 'Herunterladen'));
 
+// --- upload CSV through the form ---------------------------------------------
+$csvBytes = "id;name;note\n1;\"Ä, ö\";ok\n2;Test;fine\n";
+$tmpCsv = tempnam(sys_get_temp_dir(), 'ui_csv_');
+file_put_contents($tmpCsv, $csvBytes);
+$uploadCsv = req('POST', $base, [
+    'action' => 'upload_attachment',
+    'csrf' => $csrf,
+    'task_id' => $tid,
+    'attachment' => new CURLFile($tmpCsv, 'application/vnd.ms-excel', 'export.csv'),
+], $jar);
+check('csv upload with browser MIME redirects', $uploadCsv['status'] === 303 && preg_match('/[?&]attached=\d+/', $uploadCsv['headers']) === 1, $uploadCsv['status'] . ' ' . $uploadCsv['headers'] . ' ' . $uploadCsv['body']);
+$csvRow = $pdo->query("SELECT * FROM attachments WHERE task_id = {$tid} AND filename = 'export.csv' ORDER BY id DESC LIMIT 1")->fetch();
+check('csv saved in DB with text/csv', $csvRow && $csvRow['mime_type'] === 'text/csv' && $csvRow['uploaded_by'] === 'Dev' && (int)$csvRow['size_bytes'] === strlen($csvBytes), json_encode($csvRow));
+$csvToken = (string)($csvRow['token'] ?? '');
+$csvFilePath = attachment_file_path($csvToken);
+check('csv file stored byte-exact', $csvFilePath !== '' && is_file($csvFilePath) && file_get_contents($csvFilePath) === $csvBytes, $csvFilePath);
+$pageCsv = req('GET', $base . '?open=' . $tid, null, $jar);
+$threadCsv = article($pageCsv['body'], $tid);
+check('thread lists csv as file with name and download button', str_contains($threadCsv, 'export.csv') && str_contains($threadCsv, 'Herunterladen') && str_contains($threadCsv, 'download.php?token=' . $csvToken));
+check('csv is not shown as image preview', !str_contains($threadCsv, '<img class="attachment-thumb" src="download.php?token=' . $csvToken . '&amp;preview=1"'));
+$csvDownload = req('GET', $downloadBase . '?token=' . $csvToken);
+check('csv download returns exact bytes', $csvDownload['status'] === 200 && $csvDownload['body'] === $csvBytes, (string)$csvDownload['status']);
+check('csv download has text/csv and attachment disposition', stripos($csvDownload['headers'], 'Content-Type: text/csv; charset=utf-8') !== false && stripos($csvDownload['headers'], 'Content-Disposition: attachment;') !== false && stripos($csvDownload['headers'], 'X-Content-Type-Options: nosniff') !== false, $csvDownload['headers']);
+$csvPreview = req('GET', $downloadBase . '?token=' . $csvToken . '&preview=1');
+check('csv stays an attachment even with preview=1', $csvPreview['status'] === 200 && $csvPreview['body'] === $csvBytes && stripos($csvPreview['headers'], 'Content-Disposition: attachment;') !== false, $csvPreview['headers']);
+
 // --- invalid type through the form -------------------------------------------
 $tmpPhp = tempnam(sys_get_temp_dir(), 'ui_php_');
 file_put_contents($tmpPhp, '<?php echo "bad";');
@@ -234,6 +260,7 @@ check('UI can delete message attachment', $delMsg['status'] === 303 && attachmen
 
 @unlink($tmpPng);
 @unlink($tmpTxt);
+@unlink($tmpCsv);
 @unlink($tmpPhp);
 
 echo "Attachment UI tests: {$passed} passed, {$failed} failed\n";
