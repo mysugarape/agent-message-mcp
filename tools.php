@@ -43,6 +43,10 @@ function mcp_tool_names(): array
         'claim_task',
         'add_message',
         'delete_message',
+        'create_attachment',
+        'list_attachments',
+        'download_attachment',
+        'delete_attachment',
         'set_waiting',
         'answer_task',
         'finish_task',
@@ -95,6 +99,10 @@ function mcp_call_tool(array $config, array $client, string $name, array $args):
             'claim_task'     => tool_claim_task($pdo, $config, $client, $args),
             'add_message'    => tool_add_message($pdo, $config, $client, $args),
             'delete_message' => tool_delete_message($pdo, $config, $client, $args),
+            'create_attachment'   => tool_create_attachment($pdo, $config, $client, $args),
+            'list_attachments'    => tool_list_attachments($pdo, $config, $client, $args),
+            'download_attachment' => tool_download_attachment($pdo, $config, $client, $args),
+            'delete_attachment'   => tool_delete_attachment($pdo, $config, $client, $args),
             'set_waiting'    => tool_set_waiting($pdo, $config, $client, $args),
             'answer_task'    => tool_answer_task($pdo, $config, $client, $args),
             'finish_task'    => tool_finish_task($pdo, $config, $client, $args),
@@ -664,6 +672,128 @@ function soft_delete_message(PDO $pdo, array $config, int $messageId, string $de
     ];
 }
 
+function tool_create_attachment(PDO $pdo, array $config, array $client, array $args): array
+{
+    $taskId = arg_int($args, 'task_id', true);
+    if ($taskId === null || $taskId <= 0) {
+        throw new ToolError('Parameter task_id must be a positive task id');
+    }
+    $messageId = arg_int($args, 'message_id', false);
+    if ($messageId !== null && $messageId <= 0) {
+        throw new ToolError('Parameter message_id must be a positive message id');
+    }
+    $filename = arg_str($args, 'filename', true, 255);
+    $contentB64 = $args['content_base64'] ?? null;
+    if (!is_string($contentB64) || trim($contentB64) === '') {
+        throw new ToolError('Missing parameter: content_base64');
+    }
+    $cleanB64 = preg_replace('/\s+/', '', $contentB64);
+    $data = base64_decode((string)$cleanB64, true);
+    if ($data === false) {
+        throw new ToolError('Parameter content_base64 must be valid base64');
+    }
+    if (strlen($data) > ATTACHMENT_MAX_BYTES) {
+        throw new ToolError('File is too large (maximum 10 MB)');
+    }
+
+    attachment_check_target($pdo, $taskId, $messageId);
+    $tmp = tempnam(sys_get_temp_dir(), 'board_att_');
+    if ($tmp === false) {
+        throw new ToolError('Temporary file could not be created');
+    }
+    try {
+        if (file_put_contents($tmp, $data) === false) {
+            throw new ToolError('Temporary file could not be written');
+        }
+        $uploadedBy = resolve_agent_name($pdo, (string)$client['name']);
+        $row = attachment_store_file($pdo, $taskId, $messageId, $tmp, (string)$filename, $uploadedBy, false);
+    } finally {
+        if (is_file($tmp)) {
+            @unlink($tmp);
+        }
+    }
+    return ['attachment' => out_attachment($row, $config)];
+}
+
+function tool_list_attachments(PDO $pdo, array $config, array $client, array $args): array
+{
+    $taskId = arg_int($args, 'task_id', true);
+    if ($taskId === null || $taskId <= 0) {
+        throw new ToolError('Parameter task_id must be a positive task id');
+    }
+    $messageId = arg_int($args, 'message_id', false);
+    if ($messageId !== null && $messageId <= 0) {
+        throw new ToolError('Parameter message_id must be a positive message id');
+    }
+    if (load_task($pdo, $taskId) === null) {
+        throw new ToolError("Unknown task: {$taskId}");
+    }
+    $sql = 'SELECT * FROM attachments WHERE task_id = ?';
+    $params = [$taskId];
+    if ($messageId !== null) {
+        $sql .= ' AND message_id = ?';
+        $params[] = $messageId;
+    }
+    $sql .= ' ORDER BY id ASC';
+    $st = $pdo->prepare($sql);
+    $st->execute($params);
+    $attachments = [];
+    foreach ($st->fetchAll() as $row) {
+        $attachments[] = out_attachment($row, $config);
+    }
+    return ['task_id' => $taskId, 'attachments' => $attachments];
+}
+
+function tool_download_attachment(PDO $pdo, array $config, array $client, array $args): array
+{
+    $attachmentId = arg_int($args, 'attachment_id', false);
+    $token = arg_str($args, 'token', false, 64);
+    if ($attachmentId === null && ($token === null || $token === '')) {
+        throw new ToolError('Missing parameter: attachment_id or token');
+    }
+    if ($attachmentId !== null && $attachmentId <= 0) {
+        throw new ToolError('Parameter attachment_id must be a positive attachment id');
+    }
+    if ($attachmentId !== null) {
+        $row = attachment_find_by_id($pdo, $attachmentId);
+    } else {
+        $row = attachment_find_by_token($pdo, (string)$token);
+    }
+    if ($row === null) {
+        throw new ToolError($attachmentId !== null ? "Unknown attachment: {$attachmentId}" : 'Unknown attachment token');
+    }
+    $taskId = arg_int($args, 'task_id', false);
+    if ($taskId !== null && $taskId > 0 && (int)$row['task_id'] !== $taskId) {
+        throw new ToolError("Attachment {$row['id']} does not belong to task {$taskId}");
+    }
+    $path = attachment_file_path((string)$row['token']);
+    if ($path === '' || !is_file($path)) {
+        throw new ToolError("Attachment file is missing for attachment {$row['id']}");
+    }
+    $data = file_get_contents($path);
+    if ($data === false) {
+        throw new ToolError("Attachment file could not be read for attachment {$row['id']}");
+    }
+    return [
+        'attachment' => out_attachment($row, $config),
+        'encoding' => 'base64',
+        'content_base64' => base64_encode($data),
+    ];
+}
+
+function tool_delete_attachment(PDO $pdo, array $config, array $client, array $args): array
+{
+    $attachmentId = arg_int($args, 'attachment_id', true);
+    if ($attachmentId === null || $attachmentId <= 0) {
+        throw new ToolError('Parameter attachment_id must be a positive attachment id');
+    }
+    $taskId = arg_int($args, 'task_id', false);
+    if ($taskId !== null && $taskId <= 0) {
+        throw new ToolError('Parameter task_id must be a positive task id');
+    }
+    return attachment_delete_row($pdo, $config, $client, $attachmentId, $taskId, false);
+}
+
 function tool_set_waiting(PDO $pdo, array $config, array $client, array $args): array
 {
     $taskId = arg_int($args, 'task_id', true);
@@ -1099,6 +1229,305 @@ function out_task(array $t, ?string $projectName, bool $withClaim = false): arra
         $out['claim_id'] = $t['claim_id'];
     }
     return $out;
+}
+
+const ATTACHMENT_MAX_BYTES = 10485760;
+const ATTACHMENT_DIR_NAME = 'attachments';
+const ATTACHMENT_HTACCESS = <<<'HT'
+Options -Indexes
+<IfModule mod_authz_core.c>
+Require all denied
+</IfModule>
+<IfModule !mod_authz_core.c>
+Order allow,deny
+Deny from all
+</IfModule>
+RemoveHandler .php .phtml .php3 .php4 .php5 .php7 .php8 .phar .pht
+<FilesMatch "\.(?i:php|phtml|php[0-9]|phar|pht)$">
+Require all denied
+</FilesMatch>
+HT;
+
+function attachment_dir(): string
+{
+    return __DIR__ . '/' . ATTACHMENT_DIR_NAME;
+}
+
+function attachment_ensure_storage(): void
+{
+    $dir = attachment_dir();
+    if (!is_dir($dir)) {
+        if (!@mkdir($dir, 0755, true) && !is_dir($dir)) {
+            throw new ToolError('Attachment storage directory is not available');
+        }
+    }
+    $htaccess = $dir . '/.htaccess';
+    if (!is_file($htaccess)) {
+        @file_put_contents($htaccess, ATTACHMENT_HTACCESS);
+    }
+}
+
+function attachment_file_path(string $token): string
+{
+    if (preg_match('/^[a-f0-9]{64}$/', $token) !== 1) {
+        return '';
+    }
+    return attachment_dir() . '/' . $token . '.bin';
+}
+
+function attachment_safe_filename(string $name): string
+{
+    $name = str_replace(["\0", "\r", "\n", '\\'], ['', '', '', '/'], $name);
+    $name = basename($name);
+    $name = preg_replace('/[\x00-\x1F\x7F]+/u', '', $name) ?? '';
+    $name = preg_replace('/[^\p{L}\p{N}._ ()\-]+/u', '_', $name) ?? '';
+    $name = trim($name, " .\t");
+    if ($name === '' || $name === '.' || $name === '..') {
+        $name = 'datei';
+    }
+    $ext = strtolower((string)pathinfo($name, PATHINFO_EXTENSION));
+    if (strlen($name) > 180) {
+        $base = (string)pathinfo($name, PATHINFO_FILENAME);
+        $base = function_exists('mb_substr') ? mb_substr($base, 0, 140, 'UTF-8') : substr($base, 0, 140);
+        $name = rtrim($base, " ._") . ($ext !== '' ? '.' . $ext : '');
+    }
+    return $name;
+}
+
+/**
+ * @return array{filename: string, ext: string, mime: string, size: int}
+ */
+function attachment_validate_file(string $path, string $originalName, int $size): array
+{
+    if ($size > ATTACHMENT_MAX_BYTES) {
+        throw new ToolError('File is too large (maximum 10 MB)');
+    }
+    $safeName = attachment_safe_filename($originalName);
+    $ext = strtolower((string)pathinfo($safeName, PATHINFO_EXTENSION));
+    $allowed = [
+        'png'  => ['mime' => 'image/png', 'detect' => ['image/png']],
+        'jpg'  => ['mime' => 'image/jpeg', 'detect' => ['image/jpeg']],
+        'jpeg' => ['mime' => 'image/jpeg', 'detect' => ['image/jpeg']],
+        'gif'  => ['mime' => 'image/gif', 'detect' => ['image/gif']],
+        'webp' => ['mime' => 'image/webp', 'detect' => ['image/webp']],
+        'pdf'  => ['mime' => 'application/pdf', 'detect' => ['application/pdf']],
+        'txt'  => ['mime' => 'text/plain', 'detect' => ['text/plain']],
+        'md'   => ['mime' => 'text/markdown', 'detect' => ['text/markdown', 'text/plain', 'text/x-markdown']],
+        'zip'  => ['mime' => 'application/zip', 'detect' => ['application/zip', 'application/x-zip-compressed']],
+    ];
+    if ($ext === '' || !isset($allowed[$ext])) {
+        throw new ToolError('File type not allowed. Allowed: png, jpg, jpeg, gif, webp, pdf, txt, md, zip');
+    }
+    $detected = '';
+    if (class_exists('finfo')) {
+        try {
+            $finfo = new finfo(FILEINFO_MIME_TYPE);
+            $raw = $finfo->file($path);
+            if (is_string($raw)) {
+                $detected = strtolower(trim((string)explode(';', $raw)[0]));
+            }
+        } catch (Throwable $e) {
+            $detected = '';
+        }
+    }
+    $textExt = in_array($ext, ['txt', 'md'], true);
+    if ($detected !== '') {
+        $matches = in_array($detected, $allowed[$ext]['detect'], true)
+            || ($textExt && (str_starts_with($detected, 'text/') || $detected === 'application/octet-stream'));
+        if (!$matches) {
+            throw new ToolError('File content does not match its type');
+        }
+    }
+    if (in_array($ext, ['png', 'jpg', 'jpeg', 'gif', 'webp'], true)) {
+        $info = @getimagesize($path);
+        if ($info === false || empty($info['mime']) || strtolower((string)$info['mime']) !== $allowed[$ext]['mime']) {
+            throw new ToolError('Invalid image file');
+        }
+    }
+    return ['filename' => $safeName, 'ext' => $ext, 'mime' => $allowed[$ext]['mime'], 'size' => $size];
+}
+
+function attachment_check_target(PDO $pdo, int $taskId, ?int $messageId): void
+{
+    if (load_task($pdo, $taskId) === null) {
+        throw new ToolError("Unknown task: {$taskId}");
+    }
+    if ($messageId !== null) {
+        $st = $pdo->prepare('SELECT id FROM messages WHERE id = ? AND task_id = ? AND deleted_at IS NULL');
+        $st->execute([$messageId, $taskId]);
+        if ($st->fetchColumn() === false) {
+            throw new ToolError("Unknown message for task {$taskId}: {$messageId}");
+        }
+    }
+}
+
+function attachment_store_file(PDO $pdo, int $taskId, ?int $messageId, string $tmpPath, string $originalName, string $uploadedBy, bool $isUploaded): array
+{
+    clearstatcache(true, $tmpPath);
+    $size = is_file($tmpPath) ? (int)filesize($tmpPath) : -1;
+    if ($size < 0) {
+        throw new ToolError('File is missing');
+    }
+    $valid = attachment_validate_file($tmpPath, $originalName, $size);
+    attachment_ensure_storage();
+    $token = bin2hex(random_bytes(32));
+    $path = attachment_file_path($token);
+    if ($path === '') {
+        throw new ToolError('Attachment token could not be created');
+    }
+    $moved = $isUploaded ? @move_uploaded_file($tmpPath, $path) : @copy($tmpPath, $path);
+    if (!$moved) {
+        throw new ToolError('File could not be stored');
+    }
+    @chmod($path, 0644);
+    try {
+        $pdo->prepare('INSERT INTO attachments (task_id, message_id, filename, token, mime_type, size_bytes, uploaded_by) VALUES (?, ?, ?, ?, ?, ?, ?)')
+            ->execute([$taskId, $messageId, $valid['filename'], $token, $valid['mime'], $valid['size'], $uploadedBy]);
+        $row = attachment_find_by_id($pdo, (int)$pdo->lastInsertId());
+    } catch (Throwable $e) {
+        @unlink($path);
+        if ($e instanceof PDOException && $e->getCode() === '42S02') {
+            throw new ToolError('Attachments are not set up yet (migration missing)');
+        }
+        throw $e;
+    }
+    if ($row === null) {
+        @unlink($path);
+        throw new ToolError('Attachment could not be saved');
+    }
+    return $row;
+}
+
+function attachment_find_by_id(PDO $pdo, int $id): ?array
+{
+    $st = $pdo->prepare('SELECT * FROM attachments WHERE id = ?');
+    $st->execute([$id]);
+    $row = $st->fetch();
+    return $row ?: null;
+}
+
+function attachment_find_by_token(PDO $pdo, string $token): ?array
+{
+    if (preg_match('/^[a-f0-9]{64}$/', $token) !== 1) {
+        return null;
+    }
+    $st = $pdo->prepare('SELECT * FROM attachments WHERE token = ?');
+    $st->execute([$token]);
+    $row = $st->fetch();
+    return $row ?: null;
+}
+
+/** @return list<array> */
+function attachments_for_task(PDO $pdo, int $taskId): array
+{
+    $st = $pdo->prepare('SELECT * FROM attachments WHERE task_id = ? ORDER BY id ASC');
+    $st->execute([$taskId]);
+    return $st->fetchAll();
+}
+
+/**
+ * @param list<int> $taskIds
+ * @return array<int, list<array>> task_id => rows
+ */
+function attachments_for_tasks(PDO $pdo, array $taskIds): array
+{
+    $taskIds = array_values(array_unique(array_filter(array_map('intval', $taskIds), static fn(int $id): bool => $id > 0)));
+    if ($taskIds === []) {
+        return [];
+    }
+    $placeholders = implode(',', array_fill(0, count($taskIds), '?'));
+    try {
+        $st = $pdo->prepare("SELECT * FROM attachments WHERE task_id IN ({$placeholders}) ORDER BY id ASC");
+        $st->execute($taskIds);
+    } catch (Throwable $e) {
+        return [];
+    }
+    $out = [];
+    foreach ($st->fetchAll() as $row) {
+        $out[(int)$row['task_id']][] = $row;
+    }
+    return $out;
+}
+
+function attachment_download_url(array $config, string $token, bool $preview = false): string
+{
+    $base = trim((string)($config['public_url'] ?? ''));
+    if ($base !== '') {
+        $url = rtrim($base, '/') . '/download.php?token=' . rawurlencode($token);
+    } else {
+        $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+        $host = (string)($_SERVER['HTTP_HOST'] ?? '');
+        $dir = str_replace('\\', '/', dirname((string)($_SERVER['SCRIPT_NAME'] ?? '/')));
+        $dir = ($dir === '/' || $dir === '.' || $dir === '') ? '' : rtrim($dir, '/') . '/';
+        $url = $host !== ''
+            ? $scheme . '://' . $host . $dir . 'download.php?token=' . rawurlencode($token)
+            : 'download.php?token=' . rawurlencode($token);
+    }
+    if ($preview) {
+        $url .= '&preview=1';
+    }
+    return $url;
+}
+
+function out_attachment(array $a, array $config): array
+{
+    $url = attachment_download_url($config, (string)$a['token']);
+    $isImage = str_starts_with((string)$a['mime_type'], 'image/');
+    return [
+        'id' => (int)$a['id'],
+        'task_id' => (int)$a['task_id'],
+        'message_id' => $a['message_id'] === null ? null : (int)$a['message_id'],
+        'filename' => (string)$a['filename'],
+        'mime_type' => (string)$a['mime_type'],
+        'size_bytes' => (int)$a['size_bytes'],
+        'uploaded_by' => (string)$a['uploaded_by'],
+        'created_at' => (string)$a['created_at'],
+        'download_url' => $url,
+        'preview_url' => $isImage ? attachment_download_url($config, (string)$a['token'], true) : null,
+    ];
+}
+
+/**
+ * Delete one attachment: database row and file. For MCP the token needs the
+ * can_delete flag and must be the uploader; the overview page (admin) may
+ * delete any attachment after login.
+ *
+ * @return array{deleted: bool, attachment_id: int, task_id: int, message_id: ?int}
+ */
+function attachment_delete_row(PDO $pdo, array $config, ?array $client, int $attachmentId, ?int $taskId = null, bool $admin = false): array
+{
+    if (!$admin) {
+        if ($client === null || empty($client['can_delete'])) {
+            throw new ToolError('delete not permitted for this token');
+        }
+    }
+    $row = attachment_find_by_id($pdo, $attachmentId);
+    if ($row === null) {
+        throw new ToolError("Unknown attachment: {$attachmentId}");
+    }
+    if ($taskId !== null && (int)$row['task_id'] !== $taskId) {
+        throw new ToolError("Attachment {$attachmentId} does not belong to task {$taskId}");
+    }
+    if (!$admin) {
+        $tokenName = (string)($client['name'] ?? '');
+        $sender = resolve_agent_name($pdo, $tokenName);
+        $owner = trim((string)$row['uploaded_by']);
+        $owns = $owner !== '' && (hash_equals($owner, $sender) || hash_equals($owner, $tokenName));
+        if (!$owns) {
+            throw new ToolError("You can only delete your own attachments (attachment {$attachmentId} belongs to another uploader)");
+        }
+    }
+    $path = attachment_file_path((string)$row['token']);
+    if ($path !== '' && is_file($path) && !@unlink($path)) {
+        throw new ToolError("Attachment file could not be deleted for attachment {$attachmentId}");
+    }
+    $pdo->prepare('DELETE FROM attachments WHERE id = ?')->execute([$attachmentId]);
+    return [
+        'deleted' => true,
+        'attachment_id' => $attachmentId,
+        'task_id' => (int)$row['task_id'],
+        'message_id' => $row['message_id'] === null ? null : (int)$row['message_id'],
+    ];
 }
 
 function mcp_strlen(string $value): int
