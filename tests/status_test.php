@@ -89,8 +89,9 @@ check('create project', $project['ok']);
 
 // --- tool list --------------------------------------------------------------
 $names = mcp_tool_names();
-check('tool list has 12 tools', count($names) === 12, json_encode($names));
+check('tool list has 16 tools', count($names) === 16, json_encode($names));
 check('tool list has delete_message, set_waiting and answer_task', in_array('delete_message', $names, true) && in_array('set_waiting', $names, true) && in_array('answer_task', $names, true));
+check('tool list has attachment tools', in_array('create_attachment', $names, true) && in_array('list_attachments', $names, true) && in_array('download_attachment', $names, true) && in_array('delete_attachment', $names, true));
 check('status list has new values', mcp_task_statuses() === ['open', 'in_progress', 'waiting', 'done', 'failed', 'cancelled'], json_encode(mcp_task_statuses()));
 
 // --- create -> open, claim -> in_progress -----------------------------------

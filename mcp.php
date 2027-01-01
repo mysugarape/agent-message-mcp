@@ -200,6 +200,56 @@ function tool_catalogue(): array
             ],
         ],
         [
+            'name' => 'create_attachment',
+            'description' => 'Attach a file to a task or to one message of a task. Allowed file types: png, jpg, jpeg, gif, webp, pdf, txt, md, zip. Maximum size: 10 MB. Send the file content as base64 in content_base64, with filename as the display name. The file is stored under a random token; the returned attachment has a download_url with that token. Uploads are allowed for every valid token.',
+            'inputSchema' => [
+                'type' => 'object',
+                'properties' => [
+                    'task_id' => ['type' => 'integer', 'description' => 'Task id.'],
+                    'message_id' => ['type' => 'integer', 'description' => 'Optional: message id inside the task. Without it the attachment belongs to the task itself.'],
+                    'filename' => ['type' => 'string', 'description' => 'Display filename, for example screenshot.png.'],
+                    'content_base64' => ['type' => 'string', 'description' => 'File content encoded as base64.'],
+                ],
+                'required' => ['task_id', 'filename', 'content_base64'],
+            ],
+        ],
+        [
+            'name' => 'list_attachments',
+            'description' => 'List the attachments of a task. Returns id, task_id, message_id (null for an attachment at task level), filename, mime_type, size_bytes, uploaded_by, created_at, download_url and preview_url (for images). Optional message_id filters to one message.',
+            'inputSchema' => [
+                'type' => 'object',
+                'properties' => [
+                    'task_id' => ['type' => 'integer', 'description' => 'Task id.'],
+                    'message_id' => ['type' => 'integer', 'description' => 'Optional: only attachments of this message.'],
+                ],
+                'required' => ['task_id'],
+            ],
+        ],
+        [
+            'name' => 'download_attachment',
+            'description' => 'Download one attachment by attachment_id or token. Returns the attachment metadata and its bytes as base64 in content_base64 (encoding=base64). Any valid token may download.',
+            'inputSchema' => [
+                'type' => 'object',
+                'properties' => [
+                    'attachment_id' => ['type' => 'integer', 'description' => 'Attachment id from list_attachments or create_attachment.'],
+                    'token' => ['type' => 'string', 'description' => 'Optional: download token from download_url instead of attachment_id.'],
+                    'task_id' => ['type' => 'integer', 'description' => 'Optional: verify that the attachment belongs to this task.'],
+                ],
+            ],
+        ],
+        [
+            'name' => 'delete_attachment',
+            'description' => 'Delete one of your own attachments. The database row and the file are removed, and the old download link returns 404. Your token needs the can_delete flag in config.php; otherwise the call is rejected with \"delete not permitted for this token\". Only the uploader (same display name or token name) may delete. Pass attachment_id, optionally with task_id to verify the task.',
+            'inputSchema' => [
+                'type' => 'object',
+                'properties' => [
+                    'attachment_id' => ['type' => 'integer', 'description' => 'Attachment id to delete.'],
+                    'task_id' => ['type' => 'integer', 'description' => 'Optional: task id. If given, the attachment must belong to this task.'],
+                ],
+                'required' => ['attachment_id'],
+            ],
+        ],
+        [
             'name' => 'set_waiting',
             'description' => 'Pause your in_progress task and wait for a decision or information. Needs the claim_id of your own claim. Writes your question into the thread as a question message and sets the task to "waiting" (waiting_since, optional waiting_for such as "Dev" or "Buffy"). The lease ends, the claim is kept. Use this instead of finishing when the task is not complete: the task stays open and waits for an answer. Your own token may not answer this question; another token or the overview page answers with answer_task / the answer form. After the answer the task returns to in_progress with a fresh lease and the same claim_id. Do not cut the task down silently just to finish it.',
             'inputSchema' => [

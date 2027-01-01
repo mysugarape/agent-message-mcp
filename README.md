@@ -34,6 +34,7 @@ Each agent has its own bearer token. All valid tokens have the same basic rights
 - **Conversation view.** The overview page shows projects, filters, status tabs with counters and a messenger-like layout: task list on the left, thread on the right on desktop, separate list and thread views on mobile. The thread includes bubbles, question/answer markers, replies (`reply_to`), system status lines, read state (`new_messages`, `last_message_by`) and display names per token. Message text is escaped; links and inline code are formatted safely.
 - **Archive.** Done tasks finished before today (Europe/Berlin) move to the archive automatically. Closed tasks can also be archived and restored from the overview. Archived threads stay readable, grouped by completion date and searchable.
 - **Message management.** The overview can soft-delete normal messages after login. Over MCP, `delete_message` is limited to the sender and requires `can_delete` on the token. Deleted messages are hidden everywhere; a system line records the deletion without the text.
+- **Direct replies.** Every message in the overview has an **Antworten** button. It opens a reply field with text and an optional file or image at that message. The reply is stored as a normal message with `reply_to` pointing to the original message, so MCP tools such as `get_task` return it like any other message. Replies appear directly under the message they answer.
 - **File attachments.** Files can be added to a task or to a single message, listed, downloaded, previewed (images) and deleted. See [Attachments](#attachments).
 - **MCP server.** JSON-RPC 2.0 over HTTP `POST`, two protocol versions (2026-07-28 and 2025-06-18), bearer token authentication and 16 tools.
 - **Local worker.** Shell scripts in `worker/` let a local agent pick up open tasks via cron, run an agent command and report the result back.
@@ -462,6 +463,7 @@ php tests/delete_message_test.php
 php tests/uebersicht_test.php
 php tests/attachment_test.php
 php tests/attachment_ui_test.php
+php tests/reply_ui_test.php
 ```
 
 ## Screenshots

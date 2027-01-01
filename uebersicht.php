@@ -33,65 +33,272 @@ const VIEW_STATUSES = [
 const ARCHIVE_CSS = <<<'CSS'
 body.archive-dark {
   color-scheme: dark;
-  --bg: #0c1016;
-  --surface: #151b24;
-  --surface-2: #1a212c;
-  --surface-3: #202836;
-  --text: #e8edf4;
-  --muted: #98a5b6;
-  --faint: #6f7d90;
-  --border: #242e3b;
-  --border-strong: #33404f;
-  --accent: #7ea2ff;
-  --accent-hover: #96b4ff;
-  --accent-soft: #1a2745;
-  --on-accent: #0b1220;
+  --bg: #0a0d10;
+  --surface: #0f1418;
+  --surface-2: #141a20;
+  --surface-3: #1b242c;
+  --text: #e7edf2;
+  --muted: #8794a1;
+  --faint: #6f7d8a;
+  --border: #1c242c;
+  --border-strong: #26323d;
+  --accent: #c8f560;
+  --accent-hover: #d4fa76;
+  --accent-soft: #182129;
+  --on-accent: #0b0f0c;
   --shadow: 0 1px 2px rgba(0, 0, 0, .35), 0 14px 34px -24px rgba(0, 0, 0, .9);
-  --open-bg: #1b2b4f;     --open-fg: #b9cbff;
-  --claimed-bg: #3d2f12;  --claimed-fg: #ffd489;
-  --question-bg: #33204f; --question-fg: #ddc2ff;
-  --done-bg: #143627;     --done-fg: #a2e1ba;
-  --failed-bg: #44201f;   --failed-fg: #ffb5b1;
-  --cancelled-bg: #27313d; --cancelled-fg: #bcc7d5;
-  --chat-bg: #111720;
-  --chat-left-bg: #1a222d;  --chat-left-border: #28323f;
-  --chat-right-bg: #1d2c4c; --chat-right-border: #2e4373;
+  --open-bg: #1a222b;     --open-fg: #a9b6c2;
+  --claimed-bg: #10262c;  --claimed-fg: #6ee7f9;
+  --question-bg: #2e2011; --question-fg: #ffb35c;
+  --done-bg: #1b2811;     --done-fg: #c8f560;
+  --failed-bg: #331613;   --failed-fg: #ff8f7a;
+  --cancelled-bg: #1a1d20; --cancelled-fg: #6f7d8a;
+  --chat-bg: #0c1115;
+  --chat-left-bg: #141b21;  --chat-left-border: #202b35;
+  --chat-right-bg: #18241a; --chat-right-border: #2b3e23;
   --quote-bg: rgba(255, 255, 255, .05);
-  --code-bg: rgba(255, 255, 255, .09);
-  --av0-bg: #22355f; --av0-fg: #b9cbff;
-  --av1-bg: #3d2f12; --av1-fg: #ffd489;
-  --av2-bg: #143627; --av2-fg: #a2e1ba;
-  --av3-bg: #33204f; --av3-fg: #ddc2ff;
+  --code-bg: #0b1014;
+  --av0-bg: #22303c; --av0-fg: #c8f560;
+  --av1-bg: #2b2438; --av1-fg: #c7a6ff;
+  --av2-bg: #12302c; --av2-fg: #6ee7f9;
+  --av3-bg: #33261a; --av3-fg: #ffb35c;
 }
 body.archive-dark .thread { display: block; margin-bottom: 16px; }
 body.archive-dark .archive-back { display: inline-flex; }
-body.archive-dark .archive-panel { padding: 18px; }
-@media (min-width: 720px) { body.archive-dark .archive-panel { padding: 22px; } }
-.archive-group { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 12px; }
-.archive-group:first-of-type { border-top: 0; padding-top: 0; }
+.archive-panel { padding: 0; overflow: hidden; }
+.archive-hero {
+  position: relative;
+  padding: 24px 22px 20px;
+  border-bottom: 1px solid var(--border);
+  background:
+    radial-gradient(120% 140% at 100% 0%, rgba(200,245,96,.10) 0%, rgba(200,245,96,0) 45%),
+    linear-gradient(180deg, #121a1f 0%, #0f1418 100%);
+}
+.archive-kicker { margin: 0 0 7px; font-size: 10px; letter-spacing: .16em; text-transform: uppercase; font-weight: 700; color: var(--lime); }
+.archive-hero h2 { margin: 0; font-size: 26px; line-height: 1.1; letter-spacing: -.025em; font-weight: 650; color: var(--text); }
+.archive-intro { margin: 9px 0 0; max-width: 58ch; font-size: 12.5px; line-height: 1.55; color: var(--muted); }
+.archive-stats { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.archive-stat { display: inline-flex; align-items: baseline; gap: 6px; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line2); background: #0c1115; color: var(--muted); font-size: 11px; }
+.archive-stat strong { color: var(--text); font-size: 13px; font-variant-numeric: tabular-nums; }
+.archive-empty { margin: 18px 22px 24px; padding: 18px; border: 1px dashed var(--border-strong); border-radius: 12px; font-size: 12.5px; line-height: 1.55; color: var(--muted); background: #0c1216; }
+.archive-groups { padding: 18px 18px 22px; display: grid; gap: 12px; }
+@media (min-width: 720px) {
+  .archive-hero { padding: 28px 28px 24px; }
+  .archive-hero h2 { font-size: 30px; }
+  .archive-groups { padding: 20px 24px 26px; }
+}
+.archive-group { margin: 0; padding: 13px 15px; border: 1px solid var(--border); border-radius: 12px; background: #0c1216; }
 .archive-group > summary {
   display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none;
-  font-size: .95rem; font-weight: 650; color: var(--text); padding: 4px 0; user-select: none;
+  font-size: .95rem; font-weight: 650; color: var(--text); padding: 0; user-select: none;
 }
 .archive-group > summary::-webkit-details-marker { display: none; }
 .archive-group > summary::before {
   content: ""; flex: none; width: 6px; height: 6px;
-  border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg);
+  border-right: 1.5px solid var(--lime); border-bottom: 1.5px solid var(--lime); transform: rotate(-45deg);
 }
 .archive-group[open] > summary::before { transform: rotate(45deg); }
+.archive-group[open] > summary { margin-bottom: 8px; }
 .archive-group .status-count { font-size: .78rem; font-weight: 600; color: var(--muted); }
-.archive-list { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.archive-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .archive-item {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  padding: 11px 13px; border-radius: var(--radius-sm); background: var(--surface-2);
-  border: 1px solid var(--border); color: var(--text); text-decoration: none;
+  padding: 11px 12px; border-radius: 10px; background: #11181e;
+  border: 1px solid #1e2831; color: var(--text); text-decoration: none;
 }
-.archive-item:hover { background: var(--surface-3); border-color: var(--border-strong); text-decoration: none; }
+.archive-item:hover { background: #151e26; border-color: var(--line2); text-decoration: none; }
 .archive-item-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.archive-item-title { font-size: .93rem; font-weight: 620; overflow-wrap: anywhere; }
-.archive-item-meta { font-size: .75rem; color: var(--muted); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.archive-item-title { font-size: .93rem; font-weight: 620; overflow-wrap: anywhere; color: #eef3f7; }
+.archive-item-meta { font-size: .75rem; color: var(--faint); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.archive-item .badge { flex: none; }
 .topbar-actions { display: flex; align-items: center; gap: 8px; flex: none; }
 .archive-link .status-count { font-variant-numeric: tabular-nums; opacity: .85; }
+.topbar-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.topbar-actions form { margin: 0; }
+.arch-strip { display: flex; align-items: center; justify-content: space-between; gap: 12px 18px; flex-wrap: wrap; padding: 13px 16px; margin-bottom: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; }
+.arch-strip-main { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.arch-strip-icon { width: 34px; height: 34px; flex: none; border-radius: 9px; background: #151d26; border: 1px solid var(--line2); display: inline-flex; align-items: center; justify-content: center; color: var(--lime); }
+.arch-strip-title { margin: 0; font-size: 13px; font-weight: 650; letter-spacing: -.005em; display: flex; align-items: center; gap: 8px; }
+.arch-strip-count { font: 700 10.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace; background: #1a222b; color: #b8c4cf; border-radius: 6px; padding: 4px 7px; }
+.arch-strip-sub { margin: 3px 0 0; font-size: 11.5px; color: var(--faint); }
+.arch-strip-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0; }
+.arch-strip .btn { padding: 8px 12px; font-size: 12px; }
+.arch-menu { position: relative; }
+.arch-menu summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: #93a1ae; padding: 8px 10px; border-radius: 8px; border: 1px solid transparent; }
+.arch-menu summary::-webkit-details-marker { display: none; }
+.arch-menu summary:hover { color: #fff; border-color: var(--line2); }
+.arch-menu[open] summary { color: #fff; border-color: var(--line2); background: #0f1418; }
+.arch-menu-panel { position: absolute; right: 0; top: calc(100% + 8px); z-index: 20; width: min(320px, 80vw); padding: 14px; background: #0f1418; border: 1px solid var(--line2); border-radius: 12px; box-shadow: 0 18px 40px -18px rgba(0,0,0,.8); }
+.arch-menu-panel p { margin: 0 0 9px; font-size: 11px; color: var(--muted); line-height: 1.45; }
+.arch-menu-panel .field-label { display: block; margin-bottom: 6px; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--faint); font-weight: 700; }
+.arch-menu-panel select { width: 100%; background: #0d1216; border: 1px solid var(--line2); border-radius: 8px; color: var(--text); padding: 8px 10px; margin-bottom: 9px; }
+.arch-menu-panel .btn { width: 100%; }
+.task-acts { margin: 7px 0 0 2px; }
+.act-link { font-size: 11px; color: var(--muted); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.act-link:hover { color: #dbe3ea; }
+.confirm-panel { border-color: #3d2f1c; background: #14110c; padding: 18px; margin-bottom: 16px; }
+.confirm-panel h2 { margin: 0 0 6px; font-size: 16px; color: #ffe2bd; }
+.confirm-panel p { margin: 0 0 12px; font-size: 12.5px; line-height: 1.55; color: #d9c9b4; }
+.confirm-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 0; }
+.archive-search { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+.archive-search input[type=search] { flex: 1; min-width: 200px; background: #0c1216; border: 1px solid var(--line2); border-radius: 8px; color: var(--text); padding: 9px 11px; }
+CSS;
+
+const LOGIN_CSS = <<<'CSS'
+body.login-page {
+  color-scheme: dark;
+  min-height: 100vh;
+  background-color: #0a0d10;
+  background-image:
+    radial-gradient(760px 520px at 50% -12%, rgba(200,245,96,.12) 0%, rgba(200,245,96,0) 62%),
+    radial-gradient(560px 460px at 100% 100%, rgba(110,231,249,.06) 0%, rgba(110,231,249,0) 60%),
+    linear-gradient(rgba(255,255,255,.022) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,.022) 1px, transparent 1px);
+  background-size: auto, auto, 34px 34px, 34px 34px;
+}
+body.login-page .shell {
+  max-width: none;
+  min-height: 100vh;
+  padding: 28px 18px;
+  display: grid;
+  place-items: center;
+}
+body.login-page .auth {
+  width: 100%;
+  max-width: 418px;
+  margin: 0;
+  padding: 0;
+}
+body.login-page .auth-brand {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  margin: 0 0 20px;
+  padding: 0 4px;
+}
+body.login-page .auth-mark {
+  position: relative;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  border-radius: 12px;
+  background: linear-gradient(145deg, #d6fa75 0%, #c8f560 45%, #9fdf3d 100%);
+  box-shadow: 0 0 30px rgba(200,245,96,.28), inset 0 1px 0 rgba(255,255,255,.45);
+}
+body.login-page .auth-mark::before,
+body.login-page .auth-mark::after {
+  content: "";
+  position: absolute;
+  background: #0b0f0c;
+  border-radius: 2px;
+}
+body.login-page .auth-mark::before { left: 12px; right: 12px; top: 50%; height: 2px; margin-top: -1px; }
+body.login-page .auth-mark::after { top: 12px; bottom: 12px; left: 50%; width: 2px; margin-left: -1px; }
+body.login-page .auth-kicker {
+  margin: 0 0 3px;
+  font: 700 10px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: #c8f560;
+}
+body.login-page .auth-brand h1 {
+  margin: 0;
+  font-size: 25px;
+  line-height: 1.05;
+  letter-spacing: -.03em;
+  font-weight: 650;
+  color: #e7edf2;
+}
+body.login-page .panel {
+  position: relative;
+  overflow: hidden;
+  padding: 26px 24px 24px;
+  border-radius: 18px;
+  border: 1px solid #26323d;
+  background: linear-gradient(180deg, #121920 0%, #0d1216 100%);
+  box-shadow: 0 28px 70px -30px rgba(0,0,0,.95), inset 0 1px 0 rgba(255,255,255,.035);
+}
+body.login-page .panel::before {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; top: 0;
+  height: 2px;
+  background: linear-gradient(90deg, rgba(200,245,96,0), rgba(200,245,96,.85) 35%, rgba(110,231,249,.55) 70%, rgba(200,245,96,0));
+}
+body.login-page .auth-title {
+  margin: 0 0 7px;
+  font: 700 10px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: #8794a1;
+}
+body.login-page .auth-hint {
+  margin: 0 0 20px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #98a5b6;
+}
+body.login-page .error-text {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border: 1px solid #3a201c;
+  border-radius: 10px;
+  background: #1c1110;
+  color: #ff9c8a;
+  font-size: 12.5px;
+  font-weight: 550;
+}
+body.login-page .login-form { gap: 16px; }
+body.login-page .field { gap: 7px; }
+body.login-page .field-label {
+  font: 700 10px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: #6f7d8a;
+}
+body.login-page input[type=password] {
+  width: 100%;
+  min-height: 47px;
+  padding: 12px 14px;
+  border: 1px solid #26323d;
+  border-radius: 11px;
+  background: #090d11;
+  color: #f2f6f9;
+  font: inherit;
+  font-size: 15px;
+  box-shadow: inset 0 1px 2px rgba(0,0,0,.45);
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+body.login-page input[type=password]:focus {
+  outline: none;
+  border-color: #c8f560;
+  box-shadow: 0 0 0 3px rgba(200,245,96,.13), inset 0 1px 2px rgba(0,0,0,.45);
+}
+body.login-page .login-form .btn {
+  width: 100%;
+  min-height: 46px;
+  margin-top: 2px;
+  padding: 12px 16px;
+  border: 1px solid #c8f560;
+  border-radius: 11px;
+  background: linear-gradient(180deg, #d2f96d 0%, #c8f560 100%);
+  color: #0b0f0c;
+  font-size: 13px;
+  font-weight: 750;
+  letter-spacing: .01em;
+  box-shadow: 0 12px 26px -14px rgba(200,245,96,.55);
+  transition: transform .12s ease, filter .12s ease, box-shadow .12s ease;
+}
+body.login-page .login-form .btn:hover {
+  filter: brightness(1.04);
+  transform: translateY(-1px);
+  box-shadow: 0 16px 30px -14px rgba(200,245,96,.65);
+}
+body.login-page .login-form .btn:active { transform: translateY(0); }
+@media (max-width: 440px) {
+  body.login-page .auth-brand { justify-content: center; text-align: left; }
+  body.login-page .panel { padding: 22px 18px 20px; }
+}
 CSS;
 
 function e(?string $value): string
@@ -218,455 +425,229 @@ input[type=password] {
 .auth-hint { margin: 0 0 18px; font-size: .88rem; color: var(--muted); }
 .login-form { display: flex; flex-direction: column; gap: 14px; }
 .login-form .btn { width: 100%; margin-top: 2px; }
+<?= $extraCss ?>
 </style>
 <?php else: ?>
 <style>
-:root {
-  color-scheme: light dark;
-  --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --bg: #f3f4f7;
-  --surface: #ffffff;
-  --surface-2: #f7f8fa;
-  --surface-3: #eef0f4;
-  --text: #141a22;
-  --muted: #5c6877;
-  --faint: #8a95a5;
-  --border: #e4e7ee;
-  --border-strong: #cfd5e0;
-  --accent: #2f5fe0;
-  --accent-hover: #234cc0;
-  --accent-soft: #eaf0ff;
-  --on-accent: #ffffff;
-  --shadow: 0 1px 2px rgba(16, 24, 40, .04), 0 12px 32px -24px rgba(16, 24, 40, .35);
-  --radius: 20px;
-  --radius-sm: 12px;
-  --open-bg: #e6eeff;     --open-fg: #1c46bf;
-  --claimed-bg: #fdf0d3;  --claimed-fg: #825200;
-  --question-bg: #f0e6ff; --question-fg: #6126b5;
-  --done-bg: #dff3e6;     --done-fg: #13603a;
-  --failed-bg: #fce4e4;   --failed-fg: #ad2424;
-  --cancelled-bg: #eaeef3; --cancelled-fg: #475261;
-  --chat-bg: #f6f7fa;
-  --chat-left-bg: #ffffff;  --chat-left-border: #e3e7ef;
-  --chat-right-bg: #e7efff; --chat-right-border: #cfdcfb;
-  --quote-bg: rgba(20, 26, 34, .04);
-  --code-bg: rgba(20, 26, 34, .07);
-  --av0-bg: #dbe6ff; --av0-fg: #2146b5;
-  --av1-bg: #f7e8cb; --av1-fg: #7a5200;
-  --av2-bg: #d8efe3; --av2-fg: #156040;
-  --av3-bg: #e9e1fb; --av3-fg: #55309f;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0c1016;
-    --surface: #151b24;
-    --surface-2: #1a212c;
-    --surface-3: #202836;
-    --text: #e8edf4;
-    --muted: #98a5b6;
-    --faint: #6f7d90;
-    --border: #242e3b;
-    --border-strong: #33404f;
-    --accent: #7ea2ff;
-    --accent-hover: #96b4ff;
-    --accent-soft: #1a2745;
-    --on-accent: #0b1220;
-    --shadow: 0 1px 2px rgba(0, 0, 0, .35), 0 14px 34px -24px rgba(0, 0, 0, .9);
-    --open-bg: #1b2b4f;     --open-fg: #b9cbff;
-    --claimed-bg: #3d2f12;  --claimed-fg: #ffd489;
-    --question-bg: #33204f; --question-fg: #ddc2ff;
-    --done-bg: #143627;     --done-fg: #a2e1ba;
-    --failed-bg: #44201f;   --failed-fg: #ffb5b1;
-    --cancelled-bg: #27313d; --cancelled-fg: #bcc7d5;
-    --chat-bg: #111720;
-    --chat-left-bg: #1a222d;  --chat-left-border: #28323f;
-    --chat-right-bg: #1d2c4c; --chat-right-border: #2e4373;
-    --quote-bg: rgba(255, 255, 255, .05);
-    --code-bg: rgba(255, 255, 255, .09);
-    --av0-bg: #22355f; --av0-fg: #b9cbff;
-    --av1-bg: #3d2f12; --av1-fg: #ffd489;
-    --av2-bg: #143627; --av2-fg: #a2e1ba;
-    --av3-bg: #33204f; --av3-fg: #ddc2ff;
-  }
-}
-*, *::before, *::after { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; }
-body {
-  margin: 0;
-  font-family: var(--font);
-  font-size: 16px;
-  line-height: 1.55;
-  background: var(--bg);
-  color: var(--text);
-  font-feature-settings: "cv11", "ss01";
-  -webkit-font-smoothing: antialiased;
-}
-.shell { width: 100%; max-width: 1180px; margin: 0 auto; padding: 18px 14px 56px; }
-@media (min-width: 720px) { .shell { padding: 28px 24px 64px; } }
-
-a { color: var(--accent); text-decoration: none; }
-a:hover { text-decoration: underline; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
-
-/* Kopfbereich */
-.topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
-.brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.brand-mark {
-  flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px;
-  background: var(--accent); color: var(--on-accent); font-weight: 700; font-size: 1rem; letter-spacing: -.02em;
-}
-.brand-text { min-width: 0; }
-.topbar h1 { margin: 0; font-size: 1.1rem; font-weight: 650; letter-spacing: -.015em; line-height: 1.25; }
-.brand-sub { margin: 1px 0 0; font-size: .78rem; color: var(--muted); }
-
-/* Flächen */
-.panel {
-  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
-  box-shadow: var(--shadow);
-}
-
-/* Buttons */
-.btn {
-  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  font: inherit; font-size: .88rem; font-weight: 600; line-height: 1.2;
-  min-height: 40px; padding: 9px 16px; border-radius: var(--radius-sm);
-  border: 1px solid transparent; cursor: pointer; white-space: nowrap;
-  background: var(--accent); color: var(--on-accent);
-}
-.btn:hover { background: var(--accent-hover); }
-.btn-ghost { background: transparent; color: var(--text); border-color: var(--border-strong); }
-.btn-ghost:hover { background: var(--surface-2); }
-.link-quiet { font-size: .88rem; font-weight: 550; padding: 8px 6px; }
-
-/* Formularfelder */
-.field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
-.field-label { font-size: .72rem; font-weight: 650; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
-select, input[type=password], input[type=text], textarea {
-  font: inherit; font-size: .92rem; width: 100%; min-height: 40px; padding: 8px 12px;
-  color: var(--text); background: var(--surface-2); border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
-}
-select { padding-right: 32px; }
-input[type=password], input[type=text], textarea { background: var(--surface); }
-input[type=password]::placeholder, input[type=text]::placeholder, textarea::placeholder { color: var(--faint); }
-textarea { resize: vertical; min-height: 66px; line-height: 1.5; }
-
-/* Filterleiste */
-.toolbar { padding: 14px 16px; margin-bottom: 16px; }
-.filters { display: grid; grid-template-columns: 1fr; gap: 10px; align-items: end; }
-@media (min-width: 640px) { .filters { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; } }
-.filter-actions { display: flex; align-items: center; gap: 8px; }
-@media (max-width: 639px) { .filter-actions .btn { flex: 1; } }
-.summary { margin: 10px 0 0; font-size: .82rem; color: var(--muted); font-variant-numeric: tabular-nums; }
-
-/* Status tabs with counters */
-.status-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 0; }
-.status-tab {
-  display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px;
-  font-size: .78rem; font-weight: 620; color: var(--muted); background: var(--surface-2);
-  border: 1px solid var(--border); white-space: nowrap;
-}
-.status-tab:hover { color: var(--text); border-color: var(--border-strong); text-decoration: none; }
-.status-tab.active { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
-.status-count { font-variant-numeric: tabular-nums; opacity: .8; }
-
-/* Waiting queue on top */
-.queue-panel { padding: 16px 18px; margin-bottom: 16px; }
-.queue-title { margin: 0 0 4px; font-size: .82rem; font-weight: 650; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
-.queue-empty { margin: 4px 0 0; font-size: .88rem; color: var(--muted); }
-.queue-list { display: flex; flex-direction: column; gap: 14px; margin-top: 10px; }
-.queue-item { padding: 12px 14px; border-radius: var(--radius-sm); background: var(--surface-2); border: 1px solid var(--border); }
-.queue-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
-.queue-task { font-size: .95rem; font-weight: 650; color: var(--text); }
-.queue-meta { font-size: .76rem; color: var(--muted); font-variant-numeric: tabular-nums; }
-.queue-question {
-  margin: 8px 0 10px; padding: 8px 11px; border-left: 3px solid var(--question-fg); border-radius: 8px;
-  background: var(--surface); font-size: .9rem; white-space: pre-wrap; overflow-wrap: anywhere;
-}
-.queue-form { display: flex; flex-direction: column; gap: 6px; }
-.queue-form .btn { align-self: flex-start; }
-
-/* Stuck marker in the list */
-.stuck-tag {
-  display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 999px; line-height: 1.6;
-  font-size: .64rem; font-weight: 650; letter-spacing: .03em; white-space: nowrap;
-  background: var(--failed-bg); color: var(--failed-fg);
-}
-
-/* Arbeitsfläche: Liste + Verlauf */
-.workspace { display: block; }
-@media (min-width: 960px) {
-  .workspace { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 18px; align-items: start; }
-}
-
-/* Unterhaltungsliste */
-.conv-panel { padding: 10px; }
-.panel-title {
-  margin: 6px 8px 8px; font-size: .72rem; font-weight: 650; letter-spacing: .06em;
-  text-transform: uppercase; color: var(--muted);
-}
-.conv-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-.conv {
-  display: flex; align-items: flex-start; gap: 11px; padding: 10px 10px; border-radius: 14px;
-  color: var(--text); text-decoration: none; min-width: 0;
-}
-.conv:hover { background: var(--surface-2); text-decoration: none; }
-.conv:focus-visible { outline-offset: -2px; }
-.conv-avatar {
-  flex: none; display: grid; place-items: center; width: 36px; height: 36px; margin-top: 1px;
-  border-radius: 50%; font-size: .8rem; font-weight: 700;
-  background: var(--av-bg, var(--surface-3)); color: var(--av-fg, var(--muted));
-}
-.conv.tone-0 .conv-avatar { --av-bg: var(--av0-bg); --av-fg: var(--av0-fg); }
-.conv.tone-1 .conv-avatar { --av-bg: var(--av1-bg); --av-fg: var(--av1-fg); }
-.conv.tone-2 .conv-avatar { --av-bg: var(--av2-bg); --av-fg: var(--av2-fg); }
-.conv.tone-3 .conv-avatar { --av-bg: var(--av3-bg); --av-fg: var(--av3-fg); }
-.conv-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 auto; }
-.conv-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; }
-.conv-title { font-size: .9rem; font-weight: 620; letter-spacing: -.005em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.conv-time { flex: none; font-size: .7rem; color: var(--faint); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.conv-preview {
-  font-size: .82rem; color: var(--muted); line-height: 1.4;
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere;
-}
-.conv-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 3px; }
-.conv-project { font-size: .72rem; color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
-.conv-new {
-  display: inline-flex; align-items: center; gap: 5px; font-size: .68rem; font-weight: 650;
-  letter-spacing: .04em; text-transform: uppercase; color: var(--accent);
-}
-.conv-new::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-.conv.unread .conv-title { font-weight: 700; }
-.conv.unread .conv-preview { color: var(--text); }
-.conv .badge { font-size: .68rem; padding: 1px 8px 1px 6px; }
-.conv.is-default { background: var(--surface-2); }
-@media (min-width: 960px) {
-  .conv-panel { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto; }
-  body:not(:has(.thread:target)) .conv.is-default { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
-}
-
-/* Verlauf */
-.threads { min-width: 0; }
-.thread { display: none; overflow: hidden; scroll-margin-top: 14px; }
-.thread:target { display: block; }
-.threads:not(:has(.thread:target)) .thread:first-of-type { display: block; }
-.back-link {
-  display: none; align-items: center; gap: 6px; margin: 0 0 10px; padding: 8px 4px;
-  font-size: .88rem; font-weight: 600; color: var(--accent);
-}
-@media (max-width: 959px) {
-  .workspace:has(.thread:target) .conv-panel { display: none; }
-  .workspace:has(.thread:target) .back-link { display: inline-flex; }
-  .threads:not(:has(.thread:target)) .thread:first-of-type { display: none; }
-}
-@supports not selector(:has(*)) {
-  .thread { display: block; margin-bottom: 16px; }
-  .conv-panel { display: none; }
-}
-
-/* Kopf der Unterhaltung */
-.thread-head { padding: 18px 18px 14px; border-bottom: 1px solid var(--border); }
-@media (min-width: 720px) { .thread-head { padding: 20px 22px 16px; } }
-.thread-title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
-.task-id {
-  flex: none; font-family: var(--mono); font-size: .74rem; font-weight: 600; color: var(--muted);
-  background: var(--surface-2); border: 1px solid var(--border); border-radius: 7px; padding: 1px 7px;
-  font-variant-numeric: tabular-nums;
-}
-.thread-head h2 { margin: 0; flex: 1 1 12rem; min-width: 0; font-size: 1.12rem; font-weight: 660; letter-spacing: -.015em; line-height: 1.35; overflow-wrap: anywhere; }
-.thread-meta {
-  display: flex; flex-wrap: wrap; gap: 3px 14px; margin: 9px 0 0;
-  font-size: .78rem; color: var(--muted); font-variant-numeric: tabular-nums;
-}
-.thread-meta span { overflow-wrap: anywhere; }
-.reply-hint {
-  display: flex; align-items: flex-start; gap: 8px; margin: 12px 0 0; padding: 8px 11px;
-  border-radius: var(--radius-sm); font-size: .82rem; line-height: 1.45;
-  color: var(--muted); background: var(--surface-2); border: 1px solid var(--border);
-}
-.reply-hint::before {
-  content: ""; flex: none; width: 7px; height: 7px; margin-top: 5px; border-radius: 50%;
-  background: var(--done-fg);
-}
-.reply-hint.is-closed::before { background: var(--faint); }
-
-/* Status-Abzeichen */
-.badge {
-  display: inline-flex; align-items: center; gap: 6px; flex: none;
-  padding: 2px 10px 2px 8px; border-radius: 999px; font-size: .74rem; font-weight: 650; line-height: 1.5;
-  background: var(--st-bg, var(--surface-2)); color: var(--st-fg, var(--muted)); white-space: nowrap;
-}
-.badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .9; }
-.badge.st-open { --st-bg: var(--open-bg); --st-fg: var(--open-fg); }
-.badge.st-in_progress { --st-bg: var(--claimed-bg); --st-fg: var(--claimed-fg); }
-.badge.st-waiting { --st-bg: var(--question-bg); --st-fg: var(--question-fg); }
-.badge.st-done { --st-bg: var(--done-bg); --st-fg: var(--done-fg); }
-.badge.st-failed { --st-bg: var(--failed-bg); --st-fg: var(--failed-fg); }
-.badge.st-cancelled { --st-bg: var(--cancelled-bg); --st-fg: var(--cancelled-fg); }
-
-/* Auftrag und Ergebnis */
-.thread-body { padding: 14px 14px 18px; background: var(--chat-bg); }
-@media (min-width: 720px) { .thread-body { padding: 16px 22px 22px; } }
-.result {
-  margin: 0 0 12px; padding: 10px 12px; border-radius: var(--radius-sm);
-  background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--border-strong);
-}
-.result-label { display: block; font-size: .7rem; font-weight: 650; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
-.prose { white-space: pre-wrap; overflow-wrap: anywhere; }
-.result .prose { font-size: .9rem; margin: 0; }
-
-/* Aufklappbares */
-details.fold { margin: 0 0 12px; }
-details.fold > summary {
-  display: inline-flex; align-items: center; gap: 7px; cursor: pointer; list-style: none;
-  font-size: .8rem; font-weight: 600; color: var(--muted); padding: 5px 10px; border-radius: 999px;
-  background: var(--surface); border: 1px solid var(--border); user-select: none;
-}
-details.fold > summary::-webkit-details-marker { display: none; }
-details.fold > summary::before {
-  content: ""; flex: none; width: 5px; height: 5px;
-  border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg);
-}
-details.fold[open] > summary::before { transform: rotate(45deg); }
-details.fold > summary:hover { color: var(--text); border-color: var(--border-strong); }
-.fold-body {
-  margin-top: 8px; padding: 11px 13px; border-radius: var(--radius-sm); font-size: .9rem;
-  background: var(--surface); border: 1px solid var(--border);
-}
-
-/* Nachrichten: Chatverlauf */
-.chat {
-  list-style: none; margin: 0; padding: 0;
-  display: flex; flex-direction: column; gap: 3px;
-}
-.chat-turn { display: flex; align-items: flex-end; gap: 8px; margin: 0; }
-.chat-turn.group-start { margin-top: 14px; }
-.chat-turn.right { justify-content: flex-end; }
-.chat-avatar {
-  flex: none; display: grid; place-items: center; width: 30px; height: 30px; margin-bottom: 2px;
-  border-radius: 50%; font-size: .72rem; font-weight: 700;
-  background: var(--av-bg, var(--surface-3)); color: var(--av-fg, var(--muted));
-}
-.chat-turn.tone-0 .chat-avatar { --av-bg: var(--av0-bg); --av-fg: var(--av0-fg); }
-.chat-turn.tone-1 .chat-avatar { --av-bg: var(--av1-bg); --av-fg: var(--av1-fg); }
-.chat-turn.tone-2 .chat-avatar { --av-bg: var(--av2-bg); --av-fg: var(--av2-fg); }
-.chat-turn.tone-3 .chat-avatar { --av-bg: var(--av3-bg); --av-fg: var(--av3-fg); }
-.chat-stack { display: flex; flex-direction: column; gap: 3px; min-width: 0; max-width: calc(100% - 40px); }
-.chat-turn.right .chat-stack { align-items: flex-end; }
-.chat-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; padding: 0 5px; }
-.chat-name { font-size: .78rem; font-weight: 650; color: var(--text); overflow-wrap: anywhere; }
-.chat-time { font-size: .7rem; color: var(--faint); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.chat-latest {
-  display: inline-flex; align-items: center; gap: 5px; font-size: .64rem; font-weight: 650;
-  letter-spacing: .05em; text-transform: uppercase; color: var(--accent);
-}
-.chat-latest::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
-.chat-bubble {
-  padding: 9px 13px; border-radius: 18px; max-width: 100%;
-  background: var(--chat-left-bg); border: 1px solid var(--chat-left-border); color: var(--text);
-  box-shadow: 0 1px 1px rgba(16, 24, 40, .03);
-}
-.chat-turn.left.group-start .chat-bubble { border-top-left-radius: 6px; }
-.chat-turn.right .chat-bubble { background: var(--chat-right-bg); border-color: var(--chat-right-border); }
-.chat-turn.right.group-start .chat-bubble { border-top-right-radius: 6px; }
-.chat-text { margin: 0; font-size: .92rem; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
-.chat-text a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
-.chat-text code {
-  font-family: var(--mono); font-size: .85em; padding: 1px 5px; border-radius: 5px;
-  background: var(--code-bg); overflow-wrap: anywhere;
-}
-.chat-tag {
-  display: inline-flex; align-items: center; padding: 0 7px; border-radius: 999px; line-height: 1.6;
-  font-size: .64rem; font-weight: 650; letter-spacing: .03em; white-space: nowrap;
-  background: var(--surface-3); color: var(--muted);
-}
-.chat-tag-q { background: var(--question-bg); color: var(--question-fg); }
-.chat-tag-a { background: var(--open-bg); color: var(--open-fg); }
-.chat-tag-ok { background: var(--done-bg); color: var(--done-fg); }
-.chat-quote {
-  display: flex; flex-direction: column; gap: 1px; min-width: 0;
-  margin: 0 0 7px; padding: 5px 9px; border-radius: 9px;
-  background: var(--quote-bg); border-left: 2px solid var(--border-strong);
-}
-.chat-quote-label { font-size: .64rem; font-weight: 650; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
-.chat-quote-text { font-size: .82rem; line-height: 1.45; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
-@media (min-width: 720px) {
-  .chat { gap: 4px; }
-  .chat-turn.group-start { margin-top: 16px; }
-  .chat-stack { max-width: min(74%, 36rem); }
-  .chat-text { font-size: .93rem; }
-}
-
+:root{--bg:#0a0d10;--panel:#0f1418;--panel2:#141a20;--line:#1c242c;--line2:#26323d;--text:#e7edf2;--muted:#8794a1;--faint:#6f7d8a;--lime:#c8f560;--cyan:#6ee7f9;--orange:#ffb35c;--accent:#c8f560;--accent-soft:#182129}
+*{box-sizing:border-box}
+html{color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:inherit}
+button,input,select,textarea{font:inherit;color:inherit}
+.shell{max-width:1400px;margin:0 auto;padding:0 24px 56px}
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 0;border-bottom:1px solid var(--line);margin-bottom:20px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:11px}
+.brand-mark{width:34px;height:34px;border-radius:9px;background:var(--lime);color:#0b0f0c;font:800 14px/34px inherit;text-align:center;box-shadow:0 0 18px rgba(200,245,96,.18)}
+.brand-text h1{font-size:17px;font-weight:700;letter-spacing:-.01em;margin:0;line-height:1.1}
+.brand-sub{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--faint);margin:3px 0 0;font-weight:600}
+.btn{font:600 12px/1 inherit;background:var(--lime);color:#0b0f0c;border:1px solid var(--lime);border-radius:8px;padding:10px 14px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.btn:hover{filter:brightness(1.04)}
+.btn-ghost{background:#0f1418;color:#b9c5cf;border-color:var(--line2)}
+.btn-ghost:hover{border-color:#3b4c5b;color:#fff}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+.saved-note{font-size:12px;color:var(--lime);background:#121a10;border:1px solid #2a3a1d;border-radius:9px;padding:9px 12px;margin:0 0 14px}
+.error-text{font-size:12px;color:#ff9c8a;background:#1c1110;border:1px solid #3a201c;border-radius:8px;padding:9px 12px;margin:0 0 10px}
+.error-box{font-size:13px;color:#ff9c8a}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.stat-card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 17px}
+.stat-card small{display:block;font-size:10px;letter-spacing:.13em;text-transform:uppercase;color:var(--faint);font-weight:700;margin-bottom:7px}
+.stat-card strong{font-size:26px;font-weight:600;letter-spacing:-.03em;line-height:1;font-variant-numeric:tabular-nums}
+.stat-card.warn strong{color:var(--orange)}.stat-card.cy strong{color:var(--cyan)}.stat-card.ok strong{color:var(--lime)}
+.queue-panel{background:#14110c;border-color:#3d2f1c;margin-bottom:16px}
+.queue-title{font-size:15px;font-weight:600;margin:0 0 4px;display:flex;align-items:center;gap:8px;letter-spacing:-.01em}
+.status-count{font:600 10px/1 ui-monospace,SFMono-Regular,Menlo,monospace;background:#1a222b;color:#b8c4cf;border-radius:6px;padding:4px 7px}
+.queue-panel .status-count{background:#3a2a17;color:var(--orange)}
+.queue-empty{font-size:12.5px;color:var(--muted);margin:8px 0 0}
+.queue-list{display:grid;gap:10px;margin-top:12px}
+.queue-item{background:#1b1610;border:1px solid #382b1a;border-radius:10px;padding:14px}
+.queue-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 12px;margin-bottom:9px}
+.queue-task{font-size:13.5px;font-weight:600;color:#ffe2bd;text-decoration:none}
+.queue-task:hover{text-decoration:underline}
+.queue-meta{font-size:11px;color:#a98d6d}
+.queue-question{margin:0 0 11px;padding:0 0 0 12px;border-left:2px solid #5a3f1f;font-size:12.5px;line-height:1.55;color:#e7d4bb;white-space:pre-wrap}
+.queue-form{display:grid;gap:7px}
+.field-label{display:block;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);font-weight:700}
+textarea,input[type=text],input[type=password],select{width:100%;background:#0d0b08;border:1px solid #3a2e1e;border-radius:8px;color:#efe7da;padding:9px 11px;outline:none}
+textarea:focus,input:focus,select:focus{border-color:#7a5a2f;box-shadow:0 0 0 3px rgba(255,179,92,.1)}
+.queue-form textarea{min-height:64px;resize:vertical}
+.queue-form .btn{background:var(--orange);border-color:var(--orange);color:#1b1206;justify-self:start}
+.toolbar{background:transparent;border:0;padding:0;margin-bottom:16px}
+.project-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.project-bar .lab{font-size:10px;letter-spacing:.13em;text-transform:uppercase;color:var(--faint);font-weight:700;margin-right:2px}
+.proj{display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:600;padding:8px 12px;border-radius:9px;background:var(--panel);border:1px solid var(--line);color:#93a1ae;text-decoration:none}
+.proj:hover{border-color:#33424f;color:#e7edf2}
+.proj.on{background:#182129;border-color:#2c3a47;color:#fff}
+.project-bar .sp{flex:1}
+.summary{font-size:11px;color:var(--faint);margin:0}
+.status-tabs{display:flex;gap:6px;flex-wrap:wrap}
+.status-tab{display:inline-flex;align-items:center;gap:7px;font-size:12px;padding:8px 12px;border-radius:9px;border:1px solid transparent;color:var(--muted);text-decoration:none}
+.status-tab:hover{color:#fff;background:#11171c}
+.status-tab.active{background:#151b21;border-color:#252f3a;color:#fff}
+.status-tab.active .status-count{background:var(--lime);color:#0b0f0c}
+.empty{font-size:13px;color:var(--muted);border:1px dashed var(--line2);border-radius:12px;padding:22px;margin:0}
+.empty strong{display:block;color:#dbe3ea;font-size:14px;margin-bottom:4px}
+.workspace{display:grid;grid-template-columns:370px minmax(0,1fr);gap:16px;align-items:start}
+.conv-panel{padding:12px;max-height:none}
+.panel-title{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--faint);margin:4px 6px 10px;font-weight:700}
+.conv-list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.conv{display:flex;gap:10px;padding:12px;border-radius:10px;border:1px solid transparent;text-decoration:none;background:#0d1216}
+.conv:hover{border-color:#27333e;background:#11181e}
+.conv.unread{border-color:#2a3a1d}
+.conv-avatar{width:32px;height:32px;flex:0 0 32px;border-radius:8px;background:#22303c;color:var(--lime);display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700}
+.conv.tone-1 .conv-avatar{background:#2b2438;color:#c7a6ff}.conv.tone-2 .conv-avatar{background:#12302c;color:#6ee7f9}.conv.tone-3 .conv-avatar{background:#33261a;color:#ffb35c}
+.conv-main{min-width:0;flex:1;display:grid;gap:4px;overflow:hidden}
+.conv-top{display:flex;justify-content:space-between;gap:10px;align-items:baseline;min-width:0}
+.conv-title{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#eef3f7;flex:1;min-width:0}
+.conv-time{font-size:10px;color:var(--faint);white-space:nowrap;font-variant-numeric:tabular-nums;flex:0 0 auto;margin-left:auto}
+.conv-preview{font-size:11.5px;color:#8a98a5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.45}
+.conv-meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:2px}
+.badge{font:700 9.5px/1 inherit;letter-spacing:.06em;text-transform:uppercase;padding:4px 7px;border-radius:5px;background:#1a222b;color:#a9b6c2;white-space:nowrap}
+.badge.st-open{background:#1a222b;color:#a9b6c2}
+.badge.st-in_progress{background:#10262c;color:var(--cyan)}
+.badge.st-waiting{background:#2e2011;color:var(--orange)}
+.badge.st-done{background:#1b2811;color:var(--lime)}
+.badge.st-failed{background:#331613;color:#ff8f7a}
+.badge.st-cancelled{background:#1a1d20;color:#6f7d8a}
+.stuck-tag{font:600 9.5px/1 inherit;color:#ffb35c;background:#2e2011;border-radius:5px;padding:4px 7px;text-transform:uppercase;letter-spacing:.05em}
+.conv-project,.conv-new{font-size:9.5px;letter-spacing:.06em;text-transform:uppercase;color:#7f8d9a;background:#18212a;border-radius:5px;padding:4px 6px;font-weight:600}
+.conv-new{background:var(--lime);color:#0b0f0c}
+.threads{min-width:0}
+.back-link{display:none;font-size:12px;color:var(--muted);text-decoration:none;margin-bottom:10px}
+.thread{display:none;background:var(--panel);border:1px solid var(--line);border-radius:14px;margin-bottom:14px;overflow:hidden}
+.thread:target{display:block}
+body:not(:has(.thread:target)) .thread:first-of-type{display:block}
+.thread-head{padding:18px 20px 14px;border-bottom:1px solid var(--line)}
+.thread-title-row{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.task-id{font:600 10px/1 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--lime);background:#141c12;border:1px solid #28361e;padding:4px 7px;border-radius:5px}
+.thread-title-row h2{font-size:17px;font-weight:600;letter-spacing:-.01em;margin:0;flex:1;min-width:180px}
+.thread-meta{display:flex;flex-wrap:wrap;gap:5px 14px;font-size:11px;color:var(--faint);margin:9px 0 0}
+.reply-hint{font-size:11.5px;color:#8a98a5;margin:10px 0 0}
+.reply-hint.is-closed{color:#8f9ba6}
+.thread-body{padding:18px 20px 22px;display:grid;gap:12px}
+.result{background:#121a10;border:1px solid #2a3a1d;border-radius:10px;padding:12px 14px}
+.result-label{display:block;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--lime);font-weight:700;margin-bottom:5px}
+.result .prose{margin:0;font-size:12.5px;line-height:1.55;color:#dbe6d2;white-space:pre-wrap}
+.fold{border:1px solid var(--line);border-radius:10px;padding:10px 13px;background:#0c1115}
+.fold summary{cursor:pointer;font-size:11.5px;font-weight:600;color:#a9b6c2}
+.fold-body{margin-top:9px;font-size:12.5px;line-height:1.55;color:#9eacb7;white-space:pre-wrap}
+.chat{list-style:none;margin:0;padding:0;display:grid;gap:10px}
 /* Message delete controls (overview only) */
-.btn-danger-ghost {
-  min-height: 30px; padding: 5px 10px; font-size: .78rem;
-  background: transparent; color: var(--failed-fg); border-color: var(--border-strong);
-}
-.btn-danger-ghost:hover { background: var(--failed-bg); border-color: transparent; }
-.chat-delete { font-size: .68rem; color: var(--faint); }
-.chat-delete > summary {
-  display: inline-flex; padding: 2px 6px; border-radius: 6px; cursor: pointer;
-  list-style: none; user-select: none;
-}
-.chat-delete > summary::-webkit-details-marker { display: none; }
-.chat-delete > summary:hover { color: var(--failed-fg); }
-.chat-delete-form {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px;
-  padding: 7px 9px; border-radius: 10px; background: var(--surface); border: 1px solid var(--border);
-}
-.chat-delete-confirm { margin: 0; font-size: .76rem; font-weight: 600; color: var(--text); }
-.chat-deleted { display: flex; justify-content: center; margin: 8px 0; list-style: none; }
-.chat-deleted-note {
-  display: inline-flex; padding: 3px 12px; border-radius: 999px; font-size: .74rem; font-style: italic;
-  color: var(--faint); background: var(--surface-2); border: 1px dashed var(--border-strong);
-}
-
-/* System lines in the thread */
-.chat-system { display: flex; justify-content: center; margin: 10px 0; list-style: none; }
-.chat-system-text {
-  display: inline-flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 4px 6px;
-  padding: 2px 12px; border-radius: 999px; font-size: .74rem; color: var(--muted);
-  background: var(--surface-2); border: 1px solid var(--border); text-align: center;
-}
-.chat-system-text strong { color: var(--text); font-weight: 650; }
-.chat-system-time { font-size: .68rem; color: var(--faint); font-variant-numeric: tabular-nums; white-space: nowrap; }
-
-/* Leere Zustände, Fehler, Hinweise */
-.empty {
-  margin: 0; padding: 26px 18px; text-align: center; color: var(--muted); font-size: .92rem;
-  background: var(--surface); border: 1px dashed var(--border-strong); border-radius: var(--radius);
-}
-.empty strong { display: block; margin-bottom: 4px; color: var(--text); font-weight: 620; }
-.error-box {
-  margin: 0 0 16px; padding: 12px 14px; border-radius: var(--radius-sm); font-size: .9rem;
-  background: var(--failed-bg); color: var(--failed-fg); border: 1px solid transparent;
-}
-.error-text { margin: 0 0 12px; font-size: .88rem; font-weight: 550; color: var(--failed-fg); }
-
-/* Agenten */
-.agents-panel { margin-top: 22px; padding: 18px; }
-@media (min-width: 720px) { .agents-panel { padding: 22px; } }
-.agents-title { margin: 0 0 4px; font-size: 1.02rem; font-weight: 650; }
-.agents-hint { margin: 0 0 14px; font-size: .86rem; color: var(--muted); }
-.agents-grid { display: grid; grid-template-columns: 1fr; gap: 14px; margin-bottom: 14px; }
-@media (min-width: 640px) { .agents-grid { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); } }
-.agents-form .btn { min-width: 140px; }
-.saved-note {
-  margin: 0 0 12px; padding: 10px 12px; border-radius: var(--radius-sm); font-size: .9rem;
-  background: var(--done-bg); color: var(--done-fg);
-}
-
-/* Anmeldung */
-.auth { max-width: 400px; margin: clamp(28px, 9vh, 88px) auto 0; }
-.auth-brand { display: flex; align-items: center; gap: 12px; justify-content: center; margin-bottom: 20px; }
-.auth-brand h1 { margin: 0; font-size: 1.3rem; font-weight: 650; letter-spacing: -.015em; }
-.auth .panel { padding: 22px; }
-@media (min-width: 480px) { .auth .panel { padding: 26px; } }
-.auth-title { margin: 0 0 4px; font-size: 1.05rem; font-weight: 650; }
-.auth-hint { margin: 0 0 18px; font-size: .88rem; color: var(--muted); }
-.login-form { display: flex; flex-direction: column; gap: 14px; }
-.login-form .btn { width: 100%; margin-top: 2px; }
+.btn-danger-ghost{background:transparent;color:#ff9c8a;border-color:var(--line2)}
+.btn-danger-ghost:hover{background:#1c1110;border-color:#3a201c;filter:none}
+.chat-delete{font-size:10px;color:var(--faint)}
+.chat-delete>summary{display:inline-flex;padding:2px 6px;border-radius:6px;cursor:pointer;list-style:none;user-select:none}
+.chat-delete>summary::-webkit-details-marker{display:none}
+.chat-delete>summary:hover{color:#ff9c8a}
+.chat-delete-form{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:4px;padding:7px 9px;border-radius:10px;background:#0f1418;border:1px solid var(--line2)}
+.chat-delete-confirm{margin:0;font-size:11px;font-weight:600;color:var(--text)}
+.chat-deleted{display:flex;justify-content:center;margin:8px 0;list-style:none}
+.chat-deleted-note{display:inline-flex;padding:3px 12px;border-radius:999px;font-size:11px;font-style:italic;color:var(--faint);background:#0d1216;border:1px dashed var(--line2)}
+.chat-system{display:flex;justify-content:center}
+.chat-system-text{font-size:10.5px;color:#71808d;background:#0d1216;border:1px solid #1a222a;border-radius:999px;padding:5px 10px;display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap}
+.chat-system-text strong{color:#94a2ae;font-weight:600}
+.chat-system-time{color:#5e6c78}
+.chat-turn{display:flex;gap:8px;align-items:flex-end}
+.chat-turn.right{flex-direction:row-reverse}
+.chat-avatar{width:26px;height:26px;flex:0 0 26px;border-radius:7px;background:#22303c;color:var(--lime);display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:700}
+.chat-turn.tone-1 .chat-avatar{background:#2b2438;color:#c7a6ff}.chat-turn.tone-2 .chat-avatar{background:#12302c;color:#6ee7f9}.chat-turn.tone-3 .chat-avatar{background:#33261a;color:#ffb35c}
+.chat-stack{display:flex;flex-direction:column;align-items:flex-start;max-width:84%;min-width:0}
+.chat-turn.right .chat-stack{align-items:flex-end}
+.chat-meta{display:flex;gap:7px;align-items:center;flex-wrap:wrap;margin-bottom:4px;font-size:10px;color:var(--faint);padding:0 2px}
+.chat-name{font-weight:700;color:#aab7c3}
+.chat-tag{font-size:9px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;border-radius:4px;padding:2px 5px}
+.chat-tag-q{background:#2e2011;color:var(--orange)}.chat-tag-ok{background:#1b2811;color:var(--lime)}.chat-tag-a{background:#10262c;color:var(--cyan)}
+.chat-latest{color:var(--lime);font-weight:600}
+.chat-bubble{background:#141b21;border:1px solid #202b35;border-radius:12px;padding:10px 13px;min-width:60px}
+.chat-turn.right .chat-bubble{background:#18241a;border-color:#2b3e23}
+.chat-text{margin:0;font-size:13px;line-height:1.55;color:#e3eaf0;white-space:pre-wrap;overflow-wrap:anywhere}
+.chat-text code{font:12px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;background:#0b1014;border-radius:4px;padding:1px 4px;color:#c8f560}
+.chat-text a{color:#8fdcf2}
+.chat-quote{border-left:2px solid #3a4a58;padding:2px 0 2px 9px;margin-bottom:8px;display:grid;gap:2px}
+.chat-quote-label{font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);font-weight:700}
+.chat-quote-text{font-size:11.5px;color:#93a1ae;line-height:1.45}
+.auth{max-width:390px;margin:11vh auto 0;padding:0 16px}
+.auth-brand{display:flex;align-items:center;gap:11px;margin-bottom:18px}
+.auth-brand .brand-mark{width:38px;height:38px;font-size:15px;line-height:38px}
+.auth-brand h1{font-size:20px;font-weight:700;margin:0}
+.auth-title{font-size:17px;font-weight:600;margin:0 0 6px}
+.auth-hint{font-size:12.5px;color:var(--muted);margin:0 0 16px;line-height:1.55}
+.login-form{display:grid;gap:12px}
+.login-form .btn{width:100%;margin-top:2px}
+.login-form input[type=password]{background:#0b1014;border-color:var(--line2);color:#fff;padding:11px 12px}
+@media(max-width:960px){.workspace{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}.thread{display:block;margin-bottom:16px}.back-link{display:none}}
+@media(max-width:640px){.shell{padding:0 14px 40px}.topbar{padding:13px 0}.stats{grid-template-columns:repeat(2,1fr);gap:8px}.stat-card{padding:12px 13px}.stat-card strong{font-size:22px}.thread-head,.thread-body{padding:14px}.chat-stack{max-width:90%}}
 <?= $extraCss ?>
+.topbar-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.topbar-actions form { margin: 0; }
+.arch-strip { display: flex; align-items: center; justify-content: space-between; gap: 12px 18px; flex-wrap: wrap; padding: 13px 16px; margin-bottom: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; }
+.arch-strip-main { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.arch-strip-icon { width: 34px; height: 34px; flex: none; border-radius: 9px; background: #151d26; border: 1px solid var(--line2); display: inline-flex; align-items: center; justify-content: center; color: var(--lime); }
+.arch-strip-title { margin: 0; font-size: 13px; font-weight: 650; letter-spacing: -.005em; display: flex; align-items: center; gap: 8px; }
+.arch-strip-count { font: 700 10.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace; background: #1a222b; color: #b8c4cf; border-radius: 6px; padding: 4px 7px; }
+.arch-strip-sub { margin: 3px 0 0; font-size: 11.5px; color: var(--faint); }
+.arch-strip-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0; }
+.arch-strip .btn { padding: 8px 12px; font-size: 12px; }
+.arch-menu { position: relative; }
+.arch-menu summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: #93a1ae; padding: 8px 10px; border-radius: 8px; border: 1px solid transparent; }
+.arch-menu summary::-webkit-details-marker { display: none; }
+.arch-menu summary:hover { color: #fff; border-color: var(--line2); }
+.arch-menu[open] summary { color: #fff; border-color: var(--line2); background: #0f1418; }
+.arch-menu-panel { position: absolute; right: 0; top: calc(100% + 8px); z-index: 20; width: min(320px, 80vw); padding: 14px; background: #0f1418; border: 1px solid var(--line2); border-radius: 12px; box-shadow: 0 18px 40px -18px rgba(0,0,0,.8); }
+.arch-menu-panel p { margin: 0 0 9px; font-size: 11px; color: var(--muted); line-height: 1.45; }
+.arch-menu-panel .field-label { display: block; margin-bottom: 6px; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--faint); font-weight: 700; }
+.arch-menu-panel select { width: 100%; background: #0d1216; border: 1px solid var(--line2); border-radius: 8px; color: var(--text); padding: 8px 10px; margin-bottom: 9px; }
+.arch-menu-panel .btn { width: 100%; }
+.task-acts { margin: 7px 0 0 2px; }
+.act-link { font-size: 11px; color: var(--muted); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.act-link:hover { color: #dbe3ea; }
+.confirm-panel { border-color: #3d2f1c; background: #14110c; padding: 18px; margin-bottom: 16px; }
+.confirm-panel h2 { margin: 0 0 6px; font-size: 16px; color: #ffe2bd; }
+.confirm-panel p { margin: 0 0 12px; font-size: 12.5px; line-height: 1.55; color: #d9c9b4; }
+.confirm-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 0; }
+.archive-search { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+.archive-search input[type=search] { flex: 1; min-width: 200px; background: #0c1216; border: 1px solid var(--line2); border-radius: 8px; color: var(--text); padding: 9px 11px; }
+/* File attachments */
+.attachment-section{display:grid;gap:8px;margin:0}
+.attachment-heading{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);font-weight:700;margin:0}
+.attachment-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.attachment-item{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#0c1115}
+.attachment-preview{display:block;flex:0 0 auto;max-width:100%}
+.attachment-thumb{display:block;max-width:180px;max-height:130px;border-radius:8px;border:1px solid var(--line2);background:#0b1014;object-fit:contain}
+.attachment-main{display:grid;gap:3px;min-width:0;flex:1 1 160px}
+.attachment-name{font-size:12.5px;font-weight:600;color:#e3eaf0;overflow-wrap:anywhere}
+.attachment-meta{font-size:10.5px;color:var(--faint);overflow-wrap:anywhere}
+.attachment-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.attachment-actions .btn{min-height:0;padding:7px 10px;font-size:11px}
+.attachment-upload{font-size:11px;color:var(--muted)}
+.attachment-upload>summary{cursor:pointer;font-weight:600;color:#a9b6c2;width:max-content}
+.attachment-upload-form{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px;padding:9px 10px;border:1px solid var(--line);border-radius:9px;background:#0c1115}
+.attachment-upload-form input[type=file]{font-size:11px;color:#b9c5cf;max-width:100%}
+.attachment-upload-hint{font-size:10px;color:var(--faint);flex-basis:100%;margin:0}
+.attachment-upload-error{font-size:10px;color:#ff8f8f;flex-basis:100%;margin:0}
+.attachment-delete{font-size:10px;color:var(--faint)}
+.attachment-delete>summary{display:inline-flex;padding:2px 4px;border-radius:5px;cursor:pointer;list-style:none}
+.attachment-delete>summary::-webkit-details-marker{display:none}
+.attachment-delete>summary:hover{color:#ff9c8a}
+.attachment-delete-form{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:4px;padding:7px 9px;border-radius:9px;background:#0f1418;border:1px solid var(--line2)}
+.attachment-delete-confirm{margin:0;font-size:11px;font-weight:600;color:var(--text)}
+.chat-attachments{display:grid;gap:6px;margin-top:7px;max-width:100%}
+/* Direct replies */
+.chat-replies-item{list-style:none;margin-top:-3px}
+.chat-replies{list-style:none;margin:0 0 0 20px;padding:0 0 0 12px;border-left:2px solid #22303c;display:grid;gap:10px;min-width:0}
+.chat-reply{font-size:11px;color:var(--muted);margin-top:2px;max-width:100%}
+.chat-reply>summary{cursor:pointer;list-style:none;display:inline-flex;align-items:center;gap:5px;font-weight:600;font-size:11px;color:#b9c5cf;border:1px solid var(--line2);background:#0f1418;border-radius:7px;padding:5px 9px;user-select:none}
+.chat-reply>summary::-webkit-details-marker{display:none}
+.chat-reply>summary:hover{color:#fff;border-color:#3b4c5b}
+.chat-reply[open]>summary{color:var(--lime);border-color:#2c3a47}
+.chat-reply-form{display:grid;gap:8px;margin-top:7px;padding:10px;border:1px solid var(--line2);border-radius:10px;background:#0c1115;width:min(100%,520px);max-width:100%}
+.chat-reply-form textarea{min-height:64px;resize:vertical;background:#0b1014;border-color:var(--line2);color:var(--text);width:100%}
+.chat-reply-row{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px}
+.chat-reply-file{display:grid;gap:3px;font-size:10.5px;color:#a9b6c2;min-width:0;flex:1 1 190px}
+.chat-reply-file input[type=file]{font-size:11px;color:#b9c5cf;max-width:100%}
+.chat-reply-form .btn{min-height:0;padding:8px 12px;font-size:12px}
+.chat-turn.right .chat-reply{align-self:flex-end}
+@media(max-width:640px){.chat-replies{margin-left:8px;padding-left:9px}.chat-reply-form{padding:8px}}
 </style>
 <?php endif; ?>
 </head>
@@ -677,13 +658,16 @@ details.fold > summary:hover { color: var(--text); border-color: var(--border-st
 $enabled = is_string($config['view_password_hash'] ?? null) && $config['view_password_hash'] !== '';
 if (!$enabled) {
     http_response_code(503);
-    page_head('Anmeldung', '', true);
+    page_head('Anmeldung', LOGIN_CSS, true, 'login-page');
     ?>
 <main class="shell">
 <div class="auth">
-<h1>Interner Bereich</h1>
+<div class="auth-brand">
+<span class="auth-mark" aria-hidden="true"></span>
+<div><p class="auth-kicker">Willkommen</p><h1>Anmeldung</h1></div>
+</div>
 <div class="panel">
-<h2 class="auth-title">Nicht verfügbar</h2>
+<h2 class="auth-title">Zugang</h2>
 <p class="auth-hint">Der Zugang ist derzeit nicht verfügbar.</p>
 </div>
 </div>
@@ -723,7 +707,101 @@ $loggedIn = !empty($_SESSION['view_ok']);
 $loginError = '';
 $agentError = '';
 $answerError = '';
+$archiveError = '';
 $deleteError = '';
+$attachmentError = '';
+$replyError = '';
+$replyErrorTarget = 0;
+$replyDraft = '';
+
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && (string)($_GET['action'] ?? '') === 'upload_attachment_raw') {
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    $rawRespond = static function (int $code, array $payload): never {
+        http_response_code($code);
+        echo json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        exit;
+    };
+    if (!$loggedIn) {
+        $rawRespond(403, ['ok' => false, 'error' => 'Bitte zuerst anmelden.']);
+    }
+    $csrfRaw = (string)($_SERVER['HTTP_X_CSRF_TOKEN'] ?? '');
+    if ($csrfRaw === '' || !hash_equals((string)$_SESSION['csrf'], $csrfRaw)) {
+        $rawRespond(400, ['ok' => false, 'error' => 'Ungültige Anfrage. Bitte die Seite neu laden.']);
+    }
+    $taskId = isset($_GET['task_id']) && ctype_digit((string)$_GET['task_id']) ? (int)$_GET['task_id'] : 0;
+    $messageId = isset($_GET['message_id']) && ctype_digit((string)$_GET['message_id']) ? (int)$_GET['message_id'] : 0;
+    $filename = isset($_GET['filename']) && is_string($_GET['filename']) ? (string)$_GET['filename'] : '';
+    if ($taskId <= 0 || $filename === '') {
+        $rawRespond(400, ['ok' => false, 'error' => 'Ungültige Anfrage.']);
+    }
+    $maxBytes = defined('ATTACHMENT_MAX_BYTES') ? ATTACHMENT_MAX_BYTES : 10485760;
+    $declared = isset($_SERVER['CONTENT_LENGTH']) ? (int)$_SERVER['CONTENT_LENGTH'] : 0;
+    if ($declared > $maxBytes) {
+        $rawRespond(413, ['ok' => false, 'error' => 'Die Datei ist zu groß (maximal 10 MB).']);
+    }
+    $tmp = tempnam(sys_get_temp_dir(), 'att_');
+    if ($tmp === false) {
+        $rawRespond(500, ['ok' => false, 'error' => 'Die Datei konnte nicht hochgeladen werden.']);
+    }
+    $in = fopen('php://input', 'rb');
+    $out = fopen($tmp, 'wb');
+    if ($in === false || $out === false) {
+        if (is_resource($in)) { fclose($in); }
+        if (is_resource($out)) { fclose($out); }
+        @unlink($tmp);
+        $rawRespond(500, ['ok' => false, 'error' => 'Die Datei konnte nicht hochgeladen werden.']);
+    }
+    $total = 0;
+    $tooBig = false;
+    while (!feof($in)) {
+        $chunk = fread($in, 8192);
+        if ($chunk === false) {
+            break;
+        }
+        $total += strlen($chunk);
+        if ($total > $maxBytes) {
+            $tooBig = true;
+            break;
+        }
+        fwrite($out, $chunk);
+    }
+    fclose($in);
+    fclose($out);
+    if ($tooBig) {
+        @unlink($tmp);
+        $rawRespond(413, ['ok' => false, 'error' => 'Die Datei ist zu groß (maximal 10 MB).']);
+    }
+    if ($total <= 0) {
+        @unlink($tmp);
+        $rawRespond(400, ['ok' => false, 'error' => 'Bitte eine Datei wählen.']);
+    }
+    try {
+        $pdoAtt = db($config);
+        attachment_check_target($pdoAtt, $taskId, $messageId > 0 ? $messageId : null);
+        $row = attachment_store_file($pdoAtt, $taskId, $messageId > 0 ? $messageId : null, $tmp, $filename, 'Dev', false);
+        @unlink($tmp);
+        $rawRespond(200, ['ok' => true, 'redirect' => 'uebersicht.php?attached=' . (int)$row['id'] . '&open=' . $taskId . '#task-' . $taskId]);
+    } catch (ToolError $ex) {
+        @unlink($tmp);
+        $msg = $ex->getMessage();
+        if (str_contains($msg, 'too large')) {
+            $rawRespond(413, ['ok' => false, 'error' => 'Die Datei ist zu groß (maximal 10 MB).']);
+        } elseif (str_contains($msg, 'type not allowed')) {
+            $rawRespond(400, ['ok' => false, 'error' => 'Dateityp nicht erlaubt. Erlaubt: png, jpg, jpeg, gif, webp, pdf, txt, md, zip.']);
+        } elseif (str_contains($msg, 'does not match') || str_contains($msg, 'Invalid image')) {
+            $rawRespond(400, ['ok' => false, 'error' => 'Der Dateiinhalt passt nicht zum Dateityp.']);
+        } elseif (str_contains($msg, 'Unknown task') || str_contains($msg, 'Unknown message')) {
+            $rawRespond(404, ['ok' => false, 'error' => 'Aufgabe oder Nachricht wurde nicht gefunden.']);
+        } else {
+            $rawRespond(400, ['ok' => false, 'error' => 'Anhang konnte nicht gespeichert werden.']);
+        }
+    } catch (Throwable $ex) {
+        @unlink($tmp);
+        error_log('agent-board: uebersicht raw upload attachment error: ' . $ex->getMessage());
+        $rawRespond(500, ['ok' => false, 'error' => 'Anhang konnte nicht gespeichert werden.']);
+    }
+}
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     $action = (string)($_POST['action'] ?? '');
@@ -786,6 +864,148 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 }
             }
         }
+    } elseif ($action === 'reply_message') {
+        if (!$loggedIn) {
+            http_response_code(403);
+            $loginError = 'Bitte zuerst anmelden.';
+        } else {
+            $taskId = isset($_POST['task_id']) && ctype_digit((string)$_POST['task_id']) ? (int)$_POST['task_id'] : 0;
+            $replyTo = isset($_POST['reply_to']) && ctype_digit((string)$_POST['reply_to']) ? (int)$_POST['reply_to'] : 0;
+            $text = is_string($_POST['text'] ?? null) ? trim((string)$_POST['text']) : '';
+            $file = $_FILES['attachment'] ?? null;
+            $hasFile = is_array($file) && (int)($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE;
+            $replyErrorTarget = $replyTo;
+            $replyDraft = $text;
+            if ($taskId <= 0 || $replyTo <= 0) {
+                http_response_code(400);
+                $replyError = 'Ungültige Anfrage.';
+            } elseif ($text === '') {
+                http_response_code(400);
+                $replyError = 'Bitte eine Antwort eingeben.';
+            } elseif (mcp_strlen($text) > (int)($config['max_text_length'] ?? 20000)) {
+                http_response_code(400);
+                $replyError = 'Die Antwort ist zu lang.';
+            } else {
+                $fileOk = true;
+                if ($hasFile) {
+                    if ((int)$file['error'] !== UPLOAD_ERR_OK) {
+                        http_response_code(400);
+                        $fileOk = false;
+                        $replyError = in_array((int)$file['error'], [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true)
+                            ? 'Die Datei ist zu groß (maximal 10 MB).'
+                            : 'Die Datei konnte nicht hochgeladen werden.';
+                    } elseif (!is_string($file['tmp_name'] ?? null) || !is_uploaded_file($file['tmp_name'])) {
+                        http_response_code(400);
+                        $fileOk = false;
+                        $replyError = 'Die Datei konnte nicht hochgeladen werden.';
+                    } else {
+                        try {
+                            $fileSize = (int)filesize((string)$file['tmp_name']);
+                            attachment_validate_file((string)$file['tmp_name'], (string)($file['name'] ?? 'datei'), $fileSize);
+                        } catch (ToolError $ex) {
+                            http_response_code(400);
+                            $fileOk = false;
+                            $msg = $ex->getMessage();
+                            if (str_contains($msg, 'too large')) {
+                                $replyError = 'Die Datei ist zu groß (maximal 10 MB).';
+                            } elseif (str_contains($msg, 'type not allowed')) {
+                                $replyError = 'Dateityp nicht erlaubt. Erlaubt: png, jpg, jpeg, gif, webp, pdf, txt, md, zip.';
+                            } elseif (str_contains($msg, 'does not match') || str_contains($msg, 'Invalid image')) {
+                                $replyError = 'Der Dateiinhalt passt nicht zum Dateityp.';
+                            } else {
+                                $replyError = 'Die Datei konnte nicht hochgeladen werden.';
+                            }
+                        } catch (Throwable $ex) {
+                            http_response_code(400);
+                            $fileOk = false;
+                            $replyError = 'Die Datei konnte nicht hochgeladen werden.';
+                        }
+                    }
+                }
+                if ($fileOk) {
+                    $pdoReply = null;
+                    $storedAttachment = null;
+                    try {
+                        $pdoReply = db($config);
+                        $pdoReply->beginTransaction();
+                        $task = load_task($pdoReply, $taskId);
+                        if ($task === null) {
+                            throw new ToolError("Unknown task: {$taskId}");
+                        }
+                        $stTarget = $pdoReply->prepare('SELECT id, is_system, deleted_at FROM messages WHERE id = ? AND task_id = ?');
+                        $stTarget->execute([$replyTo, $taskId]);
+                        $target = $stTarget->fetch();
+                        if (!$target || $target['deleted_at'] !== null || (int)$target['is_system'] === 1) {
+                            throw new ToolError("Unknown message for task {$taskId}: {$replyTo}");
+                        }
+                        // Normal message from the overview: sender is Dev.
+                        $pdoReply->prepare('INSERT INTO messages (task_id, agent, text, is_question, reply_to, is_system) VALUES (?, ?, ?, 0, ?, 0)')
+                            ->execute([$taskId, 'Dev', $text, $replyTo]);
+                        $newMessageId = (int)$pdoReply->lastInsertId();
+                        if ($hasFile) {
+                            attachment_check_target($pdoReply, $taskId, $newMessageId);
+                            $storedAttachment = attachment_store_file($pdoReply, $taskId, $newMessageId, (string)$file['tmp_name'], (string)($file['name'] ?? 'datei'), 'Dev', true);
+                        }
+                        // Same status behavior as add_message without claim_id.
+                        if (in_array((string)$task['status'], ['done', 'failed', 'cancelled'], true)) {
+                            $pdoReply->prepare("UPDATE tasks SET status = 'open', claim_id = NULL, lease_until = NULL, waiting_since = NULL, waiting_for = NULL, waiting_by = NULL, archived_at = NULL, attempts = 0 WHERE id = ?")
+                                ->execute([$taskId]);
+                        } elseif ((string)$task['status'] === 'waiting') {
+                            $maxAttempts = (int)$config['max_attempts'];
+                            if ((int)$task['attempts'] >= $maxAttempts) {
+                                $reason = "Question answered, but the task already used all attempts ({$maxAttempts} of {$maxAttempts}). It cannot be claimed again; create a new task instead.";
+                                $pdoReply->prepare("UPDATE tasks SET status = 'failed', result = ?, claim_id = NULL, lease_until = NULL, waiting_since = NULL, waiting_for = NULL, waiting_by = NULL WHERE id = ?")
+                                    ->execute([$reason, $taskId]);
+                                add_system_message($pdoReply, $taskId, 'Dev', 'fehlgeschlagen');
+                            } else {
+                                $pdoReply->prepare("UPDATE tasks SET status = 'open', claim_id = NULL, lease_until = NULL, waiting_since = NULL, waiting_for = NULL, waiting_by = NULL WHERE id = ?")
+                                    ->execute([$taskId]);
+                                add_system_message($pdoReply, $taskId, 'Dev', 'Antwort erhalten');
+                            }
+                        }
+                        $pdoReply->commit();
+                        header('Location: uebersicht.php?replied=' . $newMessageId . '&open=' . $taskId . '#task-' . $taskId, true, 303);
+                        exit;
+                    } catch (ToolError $ex) {
+                        if ($pdoReply instanceof PDO && $pdoReply->inTransaction()) {
+                            $pdoReply->rollBack();
+                        }
+                        if ($storedAttachment !== null) {
+                            $attPath = attachment_file_path((string)$storedAttachment['token']);
+                            if ($attPath !== '') {
+                                @unlink($attPath);
+                            }
+                        }
+                        http_response_code(400);
+                        $msg = $ex->getMessage();
+                        if (str_contains($msg, 'Unknown task') || str_contains($msg, 'Unknown message')) {
+                            $replyError = 'Die Nachricht wurde nicht gefunden.';
+                        } elseif (str_contains($msg, 'too large')) {
+                            $replyError = 'Die Datei ist zu groß (maximal 10 MB).';
+                        } elseif (str_contains($msg, 'type not allowed')) {
+                            $replyError = 'Dateityp nicht erlaubt. Erlaubt: png, jpg, jpeg, gif, webp, pdf, txt, md, zip.';
+                        } elseif (str_contains($msg, 'does not match') || str_contains($msg, 'Invalid image')) {
+                            $replyError = 'Der Dateiinhalt passt nicht zum Dateityp.';
+                        } else {
+                            $replyError = 'Antwort konnte nicht gespeichert werden.';
+                        }
+                    } catch (Throwable $ex) {
+                        if ($pdoReply instanceof PDO && $pdoReply->inTransaction()) {
+                            $pdoReply->rollBack();
+                        }
+                        if ($storedAttachment !== null) {
+                            $attPath = attachment_file_path((string)$storedAttachment['token']);
+                            if ($attPath !== '') {
+                                @unlink($attPath);
+                            }
+                        }
+                        http_response_code(500);
+                        $replyError = 'Antwort konnte nicht gespeichert werden.';
+                        error_log('agent-board: uebersicht reply message error: ' . $ex->getMessage());
+                    }
+                }
+            }
+        }
     } elseif ($action === 'delete_message') {
         if (!$loggedIn) {
             http_response_code(403);
@@ -823,6 +1043,163 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                     http_response_code(500);
                     $deleteError = 'Nachricht konnte nicht gelöscht werden.';
                     error_log('agent-board: uebersicht delete message error: ' . $ex->getMessage());
+                }
+            }
+        }
+    } elseif ($action === 'upload_attachment') {
+        if (!$loggedIn) {
+            http_response_code(403);
+            $loginError = 'Bitte zuerst anmelden.';
+        } else {
+            $taskId = isset($_POST['task_id']) && ctype_digit((string)$_POST['task_id']) ? (int)$_POST['task_id'] : 0;
+            $messageId = isset($_POST['message_id']) && ctype_digit((string)$_POST['message_id']) ? (int)$_POST['message_id'] : 0;
+            $file = $_FILES['attachment'] ?? null;
+            if ($taskId <= 0) {
+                http_response_code(400);
+                $attachmentError = 'Ungültige Anfrage.';
+            } elseif (!is_array($file) || (int)($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+                http_response_code(400);
+                $attachmentError = 'Bitte eine Datei wählen.';
+            } elseif ((int)$file['error'] !== UPLOAD_ERR_OK) {
+                http_response_code(400);
+                if (in_array((int)$file['error'], [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true)) {
+                    $attachmentError = 'Die Datei ist zu groß (maximal 10 MB).';
+                } else {
+                    $attachmentError = 'Die Datei konnte nicht hochgeladen werden.';
+                }
+            } elseif (!is_string($file['tmp_name'] ?? null) || !is_uploaded_file($file['tmp_name'])) {
+                http_response_code(400);
+                $attachmentError = 'Die Datei konnte nicht hochgeladen werden.';
+            } else {
+                try {
+                    $pdoAtt = db($config);
+                    attachment_check_target($pdoAtt, $taskId, $messageId > 0 ? $messageId : null);
+                    $row = attachment_store_file($pdoAtt, $taskId, $messageId > 0 ? $messageId : null, (string)$file['tmp_name'], (string)($file['name'] ?? 'datei'), 'Dev', true);
+                    header('Location: uebersicht.php?attached=' . (int)$row['id'] . '&open=' . $taskId . '#task-' . $taskId, true, 303);
+                    exit;
+                } catch (ToolError $ex) {
+                    http_response_code(400);
+                    $msg = $ex->getMessage();
+                    if (str_contains($msg, 'too large')) {
+                        $attachmentError = 'Die Datei ist zu groß (maximal 10 MB).';
+                    } elseif (str_contains($msg, 'type not allowed')) {
+                        $attachmentError = 'Dateityp nicht erlaubt. Erlaubt: png, jpg, jpeg, gif, webp, pdf, txt, md, zip.';
+                    } elseif (str_contains($msg, 'does not match') || str_contains($msg, 'Invalid image')) {
+                        $attachmentError = 'Der Dateiinhalt passt nicht zum Dateityp.';
+                    } elseif (str_contains($msg, 'Unknown task') || str_contains($msg, 'Unknown message')) {
+                        $attachmentError = 'Aufgabe oder Nachricht wurde nicht gefunden.';
+                    } else {
+                        $attachmentError = 'Anhang konnte nicht gespeichert werden.';
+                    }
+                } catch (Throwable $ex) {
+                    http_response_code(500);
+                    $attachmentError = 'Anhang konnte nicht gespeichert werden.';
+                    error_log('agent-board: uebersicht upload attachment error: ' . $ex->getMessage());
+                }
+            }
+        }
+    } elseif ($action === 'delete_attachment') {
+        if (!$loggedIn) {
+            http_response_code(403);
+            $loginError = 'Bitte zuerst anmelden.';
+        } else {
+            $attachmentId = isset($_POST['attachment_id']) && ctype_digit((string)$_POST['attachment_id']) ? (int)$_POST['attachment_id'] : 0;
+            $taskId = isset($_POST['task_id']) && ctype_digit((string)$_POST['task_id']) ? (int)$_POST['task_id'] : 0;
+            $confirmed = (string)($_POST['confirm'] ?? '') === '1';
+            if ($attachmentId <= 0 || $taskId <= 0) {
+                http_response_code(400);
+                $attachmentError = 'Ungültige Anfrage.';
+            } elseif (!$confirmed) {
+                http_response_code(400);
+                $attachmentError = 'Bitte das Löschen bestätigen.';
+            } else {
+                try {
+                    attachment_delete_row(db($config), $config, null, $attachmentId, $taskId, true);
+                    header('Location: uebersicht.php?attachment_deleted=' . $attachmentId . '&open=' . $taskId . '#task-' . $taskId, true, 303);
+                    exit;
+                } catch (ToolError $ex) {
+                    http_response_code(400);
+                    $msg = $ex->getMessage();
+                    if (str_contains($msg, 'Unknown attachment')) {
+                        $attachmentError = 'Der Anhang wurde nicht gefunden.';
+                    } elseif (str_contains($msg, 'does not belong')) {
+                        $attachmentError = 'Der Anhang gehört nicht zu dieser Aufgabe.';
+                    } else {
+                        $attachmentError = 'Anhang konnte nicht gelöscht werden.';
+                    }
+                } catch (Throwable $ex) {
+                    http_response_code(500);
+                    $attachmentError = 'Anhang konnte nicht gelöscht werden.';
+                    error_log('agent-board: uebersicht delete attachment error: ' . $ex->getMessage());
+                }
+            }
+        }
+    } elseif ($action === 'archive_task' || $action === 'restore_task') {
+        if (!$loggedIn) {
+            http_response_code(403);
+            $loginError = 'Bitte zuerst anmelden.';
+        } else {
+            $taskId = isset($_POST['task_id']) && ctype_digit((string)$_POST['task_id']) ? (int)$_POST['task_id'] : 0;
+            if ($taskId <= 0) {
+                http_response_code(400);
+                $archiveError = 'Ungültige Anfrage.';
+            } else {
+                try {
+                    $pdoArch = db($config);
+                    if ($action === 'archive_task') {
+                        $st = $pdoArch->prepare(
+                            "UPDATE tasks SET archived_at = NOW(), updated_at = updated_at
+                             WHERE id = ? AND archived_at IS NULL AND status IN ('done', 'failed', 'cancelled')"
+                        );
+                        $st->execute([$taskId]);
+                        if ($st->rowCount() === 0) {
+                            http_response_code(409);
+                            $archiveError = 'Diese Aufgabe lässt sich nicht archivieren. Archiviere nur erledigte, fehlgeschlagene oder stornierte Aufgaben.';
+                        } else {
+                            header('Location: uebersicht.php?arch=task#liste', true, 303);
+                            exit;
+                        }
+                    } else {
+                        $st = $pdoArch->prepare('UPDATE tasks SET archived_at = NULL WHERE id = ? AND archived_at IS NOT NULL');
+                        $st->execute([$taskId]);
+                        if ($st->rowCount() === 0) {
+                            http_response_code(409);
+                            $archiveError = 'Diese Aufgabe liegt nicht im Archiv.';
+                        } else {
+                            header('Location: uebersicht.php?archiv=1&restored=1', true, 303);
+                            exit;
+                        }
+                    }
+                } catch (Throwable $ex) {
+                    http_response_code(500);
+                    $archiveError = 'Archiv-Aktion konnte nicht gespeichert werden.';
+                    error_log('agent-board: uebersicht archive action error: ' . $ex->getMessage());
+                }
+            }
+        }
+    } elseif ($action === 'archive_project') {
+        if (!$loggedIn) {
+            http_response_code(403);
+            $loginError = 'Bitte zuerst anmelden.';
+        } else {
+            $projectId = isset($_POST['project_id']) && ctype_digit((string)$_POST['project_id']) ? (int)$_POST['project_id'] : 0;
+            if ($projectId <= 0) {
+                http_response_code(400);
+                $archiveError = 'Ungültige Anfrage.';
+            } else {
+                try {
+                    $pdoArch = db($config);
+                    $st = $pdoArch->prepare(
+                        "UPDATE tasks SET archived_at = NOW(), updated_at = updated_at
+                         WHERE project_id = ? AND archived_at IS NULL AND status IN ('done', 'failed', 'cancelled')"
+                    );
+                    $st->execute([$projectId]);
+                    header('Location: uebersicht.php?arch=project&n=' . (int)$st->rowCount() . '#liste', true, 303);
+                    exit;
+                } catch (Throwable $ex) {
+                    http_response_code(500);
+                    $archiveError = 'Projekt konnte nicht aufgeräumt werden.';
+                    error_log('agent-board: uebersicht archive project error: ' . $ex->getMessage());
                 }
             }
         }
@@ -883,14 +1260,17 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
 }
 
 if (!$loggedIn) {
-    page_head('Anmeldung', '', true);
+    page_head('Anmeldung', LOGIN_CSS, true, 'login-page');
     ?>
 <main class="shell">
 <div class="auth">
-<h1>Interner Bereich</h1>
+<div class="auth-brand">
+<span class="auth-mark" aria-hidden="true"></span>
+<div><p class="auth-kicker">Willkommen</p><h1>Anmeldung</h1></div>
+</div>
 <div class="panel">
-<h2 class="auth-title">Anmeldung</h2>
-<p class="auth-hint">Bitte melde dich an.</p>
+<h2 class="auth-title">Zugang</h2>
+<p class="auth-hint">Bitte gib das Passwort ein.</p>
 <?php if ($loginError !== ''): ?><p class="error-text" role="alert"><?= e($loginError) ?></p><?php endif; ?>
 <form class="login-form" method="post" action="uebersicht.php">
 <input type="hidden" name="action" value="login">
@@ -992,7 +1372,87 @@ function sender_initial(string $name): string
 /**
  * Render one task thread (read-only). Used by the overview and by the archive.
  */
-function render_task_thread(array $task, array $msgs, string $dbNow, bool $archiveReadOnly = false): void
+function attachment_size_label(int $bytes): string
+{
+    if ($bytes >= 1048576) {
+        return number_format($bytes / 1048576, 1, ',', '.') . ' MB';
+    }
+    if ($bytes >= 1024) {
+        return number_format($bytes / 1024, 1, ',', '.') . ' KB';
+    }
+    return $bytes . ' B';
+}
+
+/** Render the attachment list with preview, download and delete controls. */
+function render_attachment_list(array $rows, int $taskId, bool $readOnly): void
+{
+    if ($rows === []) {
+        return;
+    }
+    ?>
+<ul class="attachment-list">
+<?php foreach ($rows as $att): ?>
+<?php
+    $attachmentId = (int)$att['id'];
+    $token = (string)$att['token'];
+    $mime = (string)$att['mime_type'];
+    $filename = (string)$att['filename'];
+    $isImage = in_array($mime, ['image/png', 'image/jpeg', 'image/gif', 'image/webp'], true);
+    $downloadUrl = 'download.php?token=' . rawurlencode($token);
+    $previewUrl = $downloadUrl . '&preview=1';
+?>
+<li class="attachment-item" id="attachment-<?= $attachmentId ?>">
+<?php if ($isImage): ?>
+<a class="attachment-preview" href="<?= e($downloadUrl) ?>" target="_blank" rel="noopener"><img class="attachment-thumb" src="<?= e($previewUrl) ?>" alt="Vorschau: <?= e($filename) ?>" loading="lazy"></a>
+<?php endif; ?>
+<div class="attachment-main">
+<span class="attachment-name"><?= e($filename) ?></span>
+<span class="attachment-meta"><?= e(attachment_size_label((int)$att['size_bytes'])) ?> · <?= e((string)$att['uploaded_by']) ?> · <?= e((string)$att['created_at']) ?></span>
+</div>
+<div class="attachment-actions">
+<a class="btn btn-ghost" href="<?= e($downloadUrl) ?>" download>Herunterladen</a>
+<?php if (!$readOnly): ?>
+<details class="attachment-delete">
+<summary>Löschen</summary>
+<form class="attachment-delete-form" method="post" action="uebersicht.php">
+<input type="hidden" name="action" value="delete_attachment">
+<input type="hidden" name="csrf" value="<?= e((string)$_SESSION['csrf']) ?>">
+<input type="hidden" name="task_id" value="<?= $taskId ?>">
+<input type="hidden" name="attachment_id" value="<?= $attachmentId ?>">
+<input type="hidden" name="confirm" value="1">
+<p class="attachment-delete-confirm">Anhang wirklich löschen?</p>
+<button class="btn btn-danger-ghost" type="submit">Ja, löschen</button>
+</form>
+</details>
+<?php endif; ?>
+</div>
+</li>
+<?php endforeach; ?>
+</ul>
+<?php
+}
+
+/** Upload form for one task (messageId 0) or one message. */
+function render_attachment_upload(int $taskId, int $messageId, string $label): void
+{
+    ?>
+<details class="attachment-upload">
+<summary><?= e($label) ?></summary>
+<form class="attachment-upload-form" method="post" action="uebersicht.php" enctype="multipart/form-data">
+<input type="hidden" name="action" value="upload_attachment">
+<input type="hidden" name="csrf" value="<?= e((string)$_SESSION['csrf']) ?>">
+<input type="hidden" name="task_id" value="<?= $taskId ?>">
+<?php if ($messageId > 0): ?><input type="hidden" name="message_id" value="<?= $messageId ?>"><?php endif; ?>
+<input type="file" name="attachment" accept=".png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,.md,.zip" required>
+<button class="btn btn-ghost" type="submit">Hochladen</button>
+<p class="attachment-upload-hint">Erlaubt: png, jpg, jpeg, gif, webp, pdf, txt, md, zip. Maximal 10 MB.</p>
+<span class="attachment-upload-error" role="alert"></span>
+</form>
+</details>
+<?php
+}
+
+function render_task_thread(array $task, array $msgs, string $dbNow, bool $archiveReadOnly = false, array $attachments = [], int $replyErrorTarget = 0, string $replyDraft = ''): void
 {
     $tid = (int)$task['id'];
     $status = (string)$task['status'];
@@ -1080,6 +1540,27 @@ Offen für Antworten – neue Nachrichten bleiben in diesem Thread.
 <div class="fold-body prose"><?= e((string)$task['body']) ?></div>
 </details>
 <?php endif; ?>
+<?php
+    $taskLevelAttachments = [];
+    $messageAttachments = [];
+    foreach ($attachments as $attRow) {
+        $attMessageId = $attRow['message_id'] === null ? 0 : (int)$attRow['message_id'];
+        if ($attMessageId === 0) {
+            $taskLevelAttachments[] = $attRow;
+        } else {
+            $messageAttachments[$attMessageId][] = $attRow;
+        }
+    }
+?>
+<?php if ($taskLevelAttachments !== [] || !$archiveReadOnly): ?>
+<div class="attachment-section task-attachments">
+<?php if ($taskLevelAttachments !== []): ?>
+<h3 class="attachment-heading">Anhänge am Auftrag</h3>
+<?php render_attachment_list($taskLevelAttachments, $tid, $archiveReadOnly); ?>
+<?php endif; ?>
+<?php if (!$archiveReadOnly): ?><?php render_attachment_upload($tid, 0, 'Datei an Auftrag anhängen'); ?><?php endif; ?>
+</div>
+<?php endif; ?>
 <?php if ($msgs !== []): ?>
 <?php
     // Erster Absender links, alle anderen rechts; Initialenfarbe je Absender.
@@ -1105,42 +1586,60 @@ Offen für Antworten – neue Nachrichten bleiben in diesem Thread.
             $answeredIds[$replyRef] = true;
         }
     }
+    // Replies appear directly under the message they answer. A reply to a
+    // deleted, hidden or foreign message stays at the top level.
+    $parentOf = [];
+    $childrenByParent = [];
+    foreach ($msgs as $msg) {
+        if (!empty($msg['is_system']) || !empty($msg['deleted_at'])) {
+            continue;
+        }
+        $mid = (int)$msg['id'];
+        $pid = (int)($msg['reply_to'] ?? 0);
+        if ($pid <= 0 || $pid === $mid || !isset($msgById[$pid])) {
+            $pid = 0;
+        } else {
+            $seen = [$mid => true];
+            $walk = $pid;
+            while ($walk > 0 && isset($msgById[$walk])) {
+                if (isset($seen[$walk])) {
+                    $pid = 0;
+                    break;
+                }
+                $seen[$walk] = true;
+                $walk = (int)($msgById[$walk]['reply_to'] ?? 0);
+            }
+        }
+        $parentOf[$mid] = $pid;
+        $childrenByParent[$pid][] = $mid;
+    }
     $prevAgent = null;
-?>
-<ol class="chat" aria-label="Nachrichten">
-<?php foreach ($msgs as $mi => $msg): ?>
-<?php
-    if (!empty($msg['deleted_at'])): ?>
-<li class="chat-deleted"><span class="chat-deleted-note">Nachricht gelöscht</span></li>
-<?php continue; endif; ?>
-<?php
-    $agent = trim((string)$msg['agent']);
-    if ($agent === '') {
-        $agent = 'Unbekannt';
-    }
-    if (!empty($msg['is_system'])): ?>
-<li class="chat-system"><span class="chat-system-text"><strong><?= e($agent) ?></strong> <?= e((string)$msg['text']) ?><span class="chat-system-time"><?= e((string)$msg['created_at']) ?></span></span></li>
-<?php continue; endif; ?>
-<?php
-    $senderIndex = (int)array_search($agent, $senders, true);
-    $side = (count($senders) > 1 && $senderIndex > 0) ? 'right' : 'left';
-    $tone = $senderIndex % 4;
-    $groupStart = ($agent !== $prevAgent);
-    $isLast = ((int)$msg['id'] === $lastRegularId);
-    $initial = sender_initial($agent);
-    $isQuestionMsg = !empty($msg['is_question']);
-    $isAnswered = isset($answeredIds[(int)$msg['id']]);
-    $replyTo = isset($msg['reply_to']) ? (int)$msg['reply_to'] : 0;
-    $replyTarget = $replyTo > 0 ? ($msgById[$replyTo] ?? null) : null;
-    $targetIsQuestion = $replyTarget !== null && !empty($replyTarget['is_question']);
-    $targetAgent = $replyTarget !== null ? trim((string)$replyTarget['agent']) : '';
-    if ($targetAgent === '') {
-        $targetAgent = 'Unbekannt';
-    }
-    $quoteText = $replyTarget !== null ? chat_excerpt((string)$replyTarget['text'], 240) : '';
-    $turnClass = 'chat-turn ' . $side . ' tone-' . $tone . ($groupStart ? ' group-start' : '') . ($isLast ? ' latest' : '');
-?>
-<li class="<?= e($turnClass) ?>">
+    $renderMessage = function (array $msg) use (&$renderMessage, &$prevAgent, $senders, $msgById, $answeredIds, $lastRegularId, $messageAttachments, $tid, $archiveReadOnly, $childrenByParent, $replyErrorTarget, $replyDraft): void {
+        $agent = trim((string)$msg['agent']);
+        if ($agent === '') {
+            $agent = 'Unbekannt';
+        }
+        $senderIndex = (int)array_search($agent, $senders, true);
+        $side = (count($senders) > 1 && $senderIndex > 0) ? 'right' : 'left';
+        $tone = $senderIndex % 4;
+        $groupStart = ($agent !== $prevAgent);
+        $isLast = ((int)$msg['id'] === $lastRegularId);
+        $initial = sender_initial($agent);
+        $isQuestionMsg = !empty($msg['is_question']);
+        $isAnswered = isset($answeredIds[(int)$msg['id']]);
+        $msgId = (int)$msg['id'];
+        $replyTo = isset($msg['reply_to']) ? (int)$msg['reply_to'] : 0;
+        $replyTarget = $replyTo > 0 ? ($msgById[$replyTo] ?? null) : null;
+        $targetIsQuestion = $replyTarget !== null && !empty($replyTarget['is_question']);
+        $targetAgent = $replyTarget !== null ? trim((string)$replyTarget['agent']) : '';
+        if ($targetAgent === '') {
+            $targetAgent = 'Unbekannt';
+        }
+        $quoteText = $replyTarget !== null ? chat_excerpt((string)$replyTarget['text'], 240) : '';
+        $turnClass = 'chat-turn ' . $side . ' tone-' . $tone . ($groupStart ? ' group-start' : '') . ($isLast ? ' latest' : '');
+        $isReplyError = $replyErrorTarget === $msgId;
+        ?>
+<li class="<?= e($turnClass) ?>" id="message-<?= $msgId ?>">
 <?php if ($side === 'left'): ?><span class="chat-avatar" aria-hidden="true"><?= e($initial) ?></span><?php endif; ?>
 <div class="chat-stack">
 <div class="chat-meta">
@@ -1159,6 +1658,30 @@ Offen für Antworten – neue Nachrichten bleiben in diesem Thread.
 <?php endif; ?>
 <p class="chat-text"><?= chat_format((string)$msg['text']) ?></p>
 </div>
+<?php $msgAttachments = $messageAttachments[$msgId] ?? []; ?>
+<?php if ($msgAttachments !== []): ?>
+<div class="chat-attachments"><?php render_attachment_list($msgAttachments, $tid, $archiveReadOnly); ?></div>
+<?php endif; ?>
+<?php if (!$archiveReadOnly): ?>
+<details class="chat-reply"<?= $isReplyError ? ' open' : '' ?>>
+<summary>Antworten</summary>
+<form class="chat-reply-form" method="post" action="uebersicht.php" enctype="multipart/form-data">
+<input type="hidden" name="action" value="reply_message">
+<input type="hidden" name="csrf" value="<?= e((string)$_SESSION['csrf']) ?>">
+<input type="hidden" name="task_id" value="<?= $tid ?>">
+<input type="hidden" name="reply_to" value="<?= $msgId ?>">
+<textarea name="text" rows="2" required placeholder="Antwort an <?= e($agent) ?> …"><?= $isReplyError ? e($replyDraft) : '' ?></textarea>
+<div class="chat-reply-row">
+<label class="chat-reply-file"><span>Bild oder Datei (optional)</span><input type="file" name="attachment" accept=".png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,.md,.zip"></label>
+<button class="btn" type="submit">Antwort senden</button>
+</div>
+<p class="attachment-upload-hint">Erlaubt: png, jpg, jpeg, gif, webp, pdf, txt, md, zip. Maximal 10 MB.</p>
+</form>
+</details>
+<?php endif; ?>
+<?php if (!$archiveReadOnly): ?>
+<?php render_attachment_upload($tid, $msgId, 'Datei an Nachricht anhängen'); ?>
+<?php endif; ?>
 <?php if (!$archiveReadOnly): ?>
 <details class="chat-delete">
 <summary>Löschen</summary>
@@ -1166,7 +1689,7 @@ Offen für Antworten – neue Nachrichten bleiben in diesem Thread.
 <input type="hidden" name="action" value="delete_message">
 <input type="hidden" name="csrf" value="<?= e((string)$_SESSION['csrf']) ?>">
 <input type="hidden" name="task_id" value="<?= $tid ?>">
-<input type="hidden" name="message_id" value="<?= (int)$msg['id'] ?>">
+<input type="hidden" name="message_id" value="<?= $msgId ?>">
 <input type="hidden" name="confirm" value="1">
 <p class="chat-delete-confirm">Nachricht wirklich löschen?</p>
 <button class="btn btn-danger-ghost" type="submit">Ja, löschen</button>
@@ -1176,8 +1699,42 @@ Offen für Antworten – neue Nachrichten bleiben in diesem Thread.
 </div>
 <?php if ($side === 'right'): ?><span class="chat-avatar" aria-hidden="true"><?= e($initial) ?></span><?php endif; ?>
 </li>
-<?php $prevAgent = $agent; ?>
-<?php endforeach; ?>
+<?php
+        $prevAgent = $agent;
+        $children = $childrenByParent[$msgId] ?? [];
+        if ($children !== []) {
+            echo '<li class="chat-replies-item"><ol class="chat-replies" aria-label="Antworten">';
+            foreach ($children as $childId) {
+                if (isset($msgById[$childId])) {
+                    $renderMessage($msgById[$childId]);
+                }
+            }
+            echo '</ol></li>';
+        }
+    };
+?>
+<ol class="chat" aria-label="Nachrichten">
+<?php foreach ($msgs as $msg): ?>
+<?php
+    if (!empty($msg['deleted_at'])): ?>
+<li class="chat-deleted"><span class="chat-deleted-note">Nachricht gelöscht</span></li>
+<?php continue; endif; ?>
+<?php
+    $agent = trim((string)$msg['agent']);
+    if ($agent === '') {
+        $agent = 'Unbekannt';
+    }
+    if (!empty($msg['is_system'])): ?>
+<li class="chat-system"><span class="chat-system-text"><strong><?= e($agent) ?></strong> <?= e((string)$msg['text']) ?><span class="chat-system-time"><?= e((string)$msg['created_at']) ?></span></span></li>
+<?php continue; endif; ?>
+<?php
+    $mid = (int)$msg['id'];
+    if (($parentOf[$mid] ?? 0) > 0) {
+        continue;
+    }
+    $renderMessage($msg);
+endforeach;
+?>
 </ol>
 <?php else: ?>
 <p class="empty"><strong>Noch keine Nachrichten</strong>Der Thread ist leer. Die erste Nachricht startet die Unterhaltung.</p>
@@ -1188,19 +1745,22 @@ Offen für Antworten – neue Nachrichten bleiben in diesem Thread.
 }
 
 // ---------------------------------------------------------------------------
-// Archive view (?archiv=1): archived done tasks, grouped by completion date
+// Archive view (?archiv=1): archived final tasks, grouped by last update date
 // ---------------------------------------------------------------------------
 
 $archiveMode = isset($_GET['archiv']);
 if ($archiveMode) {
-    $archiveError = '';
     $archivedTasks = [];
     $archivedMessages = [];
+    $archivedAttachments = [];
     $archDbNow = '';
     $openArchived = null;
+    $archQuery = is_string($_GET['q'] ?? null) ? trim((string)$_GET['q']) : '';
+    $restoreAsk = null;
 
     try {
         $pdoArchive = db($config);
+        archive_done_tasks($pdoArchive);
         $archDbNow = (string)$pdoArchive->query('SELECT NOW()')->fetchColumn();
         $archivedTasks = $pdoArchive->query(
             "SELECT t.*, p.name AS project_name FROM tasks t JOIN projects p ON p.id = t.project_id
@@ -1215,12 +1775,30 @@ if ($archiveMode) {
             foreach ($st->fetchAll() as $msg) {
                 $archivedMessages[(int)$msg['task_id']][] = $msg;
             }
+            $archivedAttachments = attachments_for_tasks($pdoArchive, $archIds);
+        }
+        if ($archQuery !== '') {
+            $archLower = function_exists('mb_strtolower') ? mb_strtolower($archQuery, 'UTF-8') : strtolower($archQuery);
+            $archivedTasks = array_values(array_filter($archivedTasks, static function (array $t) use ($archLower): bool {
+                $hay = (string)$t['title'] . ' ' . (string)$t['project_name'] . ' #' . (string)$t['id'];
+                $hay = function_exists('mb_strtolower') ? mb_strtolower($hay, 'UTF-8') : strtolower($hay);
+                return str_contains($hay, $archLower);
+            }));
         }
         if (isset($_GET['open']) && ctype_digit((string)$_GET['open'])) {
             $candidate = (int)$_GET['open'];
             foreach ($archivedTasks as $at) {
                 if ((int)$at['id'] === $candidate) {
                     $openArchived = $at;
+                    break;
+                }
+            }
+        }
+        if (isset($_GET['ask']) && $_GET['ask'] === 'restore' && isset($_GET['task']) && ctype_digit((string)$_GET['task'])) {
+            $restoreId = (int)$_GET['task'];
+            foreach ($archivedTasks as $at) {
+                if ((int)$at['id'] === $restoreId) {
+                    $restoreAsk = $at;
                     break;
                 }
             }
@@ -1247,6 +1825,14 @@ if ($archiveMode) {
         $groups[$dayKey]['tasks'][] = $at;
     }
 
+    $archiveCounts = ['done' => 0, 'failed' => 0, 'cancelled' => 0];
+    foreach ($archivedTasks as $at) {
+        $archiveStatus = (string)$at['status'];
+        if (isset($archiveCounts[$archiveStatus])) {
+            $archiveCounts[$archiveStatus]++;
+        }
+    }
+
     page_head('Archiv', ARCHIVE_CSS, false, 'archive-dark');
     ?>
 <main class="shell">
@@ -1270,32 +1856,72 @@ if ($archiveMode) {
 <?php if ($archiveError !== ''): ?>
 <div class="panel" style="padding:16px"><p class="error-box" style="margin:0" role="alert"><?= e($archiveError) ?></p></div>
 <?php else: ?>
+<?php if (isset($_GET['restored'])): ?><p class="saved-note" role="status">Aufgabe wiederhergestellt. Sie steht wieder in der Übersicht.</p><?php endif; ?>
+<?php if ($restoreAsk !== null): ?>
+<section class="panel confirm-panel" aria-labelledby="restore-title">
+<h2 id="restore-title">Aufgabe wiederherstellen?</h2>
+<p>#<?= (int)$restoreAsk['id'] ?> <?= e((string)$restoreAsk['title']) ?> (<?= e((string)$restoreAsk['project_name']) ?>) kommt zurück in die Übersicht und verschwindet aus dem Archiv.</p>
+<form class="confirm-actions" method="post" action="uebersicht.php">
+<input type="hidden" name="action" value="restore_task">
+<input type="hidden" name="csrf" value="<?= e($_SESSION['csrf']) ?>">
+<input type="hidden" name="task_id" value="<?= (int)$restoreAsk['id'] ?>">
+<button class="btn" type="submit">Wiederherstellen</button>
+<a class="btn btn-ghost" href="uebersicht.php?archiv=1">Abbrechen</a>
+</form>
+</section>
+<?php endif; ?>
 <?php if ($openArchived !== null): ?>
 <a class="back-link archive-back" href="uebersicht.php?archiv=1">← Zurück zum Archiv</a>
-<?php render_task_thread($openArchived, $archivedMessages[(int)$openArchived['id']] ?? [], $archDbNow, true); ?>
+<?php render_task_thread($openArchived, $archivedMessages[(int)$openArchived['id']] ?? [], $archDbNow, true, $archivedAttachments[(int)$openArchived['id']] ?? []); ?>
 <?php endif; ?>
 <section class="panel archive-panel" aria-labelledby="archive-title">
-<h2 class="queue-title" id="archive-title">Archiviert <span class="status-count"><?= count($archivedTasks) ?></span></h2>
+<div class="archive-hero">
+<p class="archive-kicker">Abgelegt &amp; abgeschlossen</p>
+<h2 id="archive-title">Archiv</h2>
+<p class="archive-intro">Alte Aufgaben, sauber verstaut. Ergebnisse und Verläufe bleiben vollständig lesbar.</p>
+<div class="archive-stats">
+<span class="archive-stat"><strong><?= count($archivedTasks) ?></strong> gesamt</span>
+<span class="archive-stat"><strong><?= (int)$archiveCounts['done'] ?></strong> erledigt</span>
+<span class="archive-stat"><strong><?= (int)$archiveCounts['cancelled'] ?></strong> storniert</span>
+<?php if ((int)$archiveCounts['failed'] > 0): ?><span class="archive-stat"><strong><?= (int)$archiveCounts['failed'] ?></strong> fehlgeschlagen</span><?php endif; ?>
+</div>
+<form class="archive-search" method="get" action="uebersicht.php">
+<input type="hidden" name="archiv" value="1">
+<label class="field-label" for="arch-q">Archiv durchsuchen</label>
+<input type="search" id="arch-q" name="q" value="<?= e($archQuery) ?>" placeholder="Titel, Projekt oder #ID">
+<button class="btn btn-ghost" type="submit">Suchen</button>
+<?php if ($archQuery !== ''): ?><a class="btn btn-ghost" href="uebersicht.php?archiv=1">Zurücksetzen</a><?php endif; ?>
+</form>
+</div>
 <?php if ($archivedTasks === []): ?>
-<p class="queue-empty">Noch keine archivierten Aufgaben. Erledigte Aufgaben wandern am nächsten Tag ins Archiv.</p>
+<p class="archive-empty"><?= $archQuery !== '' ? 'Keine Treffer für „' . e($archQuery) . '“. Andere Suche versuchen oder zurücksetzen.' : 'Noch keine archivierten Aufgaben. Erledigte und fehlgeschlagene Aufgaben wandern 2 Stunden nach dem letzten Update ins Archiv, stornierte sofort.' ?></p>
 <?php else: ?>
+<div class="archive-groups">
 <?php foreach ($groups as $group): ?>
 <details class="archive-group" open>
 <summary><span><?= e($group['label']) ?></span> <span class="status-count"><?= count($group['tasks']) ?></span></summary>
 <ol class="archive-list">
 <?php foreach ($group['tasks'] as $at): ?>
-<?php $atid = (int)$at['id']; ?>
+<?php
+    $atid = (int)$at['id'];
+    $astatus = (string)$at['status'];
+    $astatusLabel = VIEW_STATUSES[$astatus] ?? $astatus;
+    $astatusClass = isset(VIEW_STATUSES[$astatus]) ? 'st-' . $astatus : 'st-cancelled';
+?>
 <li><a class="archive-item" href="uebersicht.php?archiv=1&amp;open=<?= $atid ?>#task-<?= $atid ?>">
 <span class="archive-item-main">
 <span class="archive-item-title"><?= e((string)$at['title']) ?></span>
-<span class="archive-item-meta">#<?= $atid ?> · <?= e((string)$at['project_name']) ?> · erledigt <?= e((string)$at['updated_at']) ?><?= $at['archived_at'] !== null ? ' · archiviert ' . e((string)$at['archived_at']) : '' ?></span>
+<span class="archive-item-meta">#<?= $atid ?> · <?= e((string)$at['project_name']) ?> · <?= e($astatusLabel) ?> <?= e((string)$at['updated_at']) ?><?= $at['archived_at'] !== null ? ' · archiviert ' . e((string)$at['archived_at']) : '' ?></span>
 </span>
-<span class="badge st-done">Erledigt</span>
-</a></li>
+<span class="badge <?= e($astatusClass) ?>"><?= e($astatusLabel) ?></span>
+</a>
+<div class="task-acts"><a class="act-link" href="uebersicht.php?archiv=1&amp;ask=restore&amp;task=<?= $atid ?>">Wiederherstellen</a></div>
+</li>
 <?php endforeach; ?>
 </ol>
 </details>
 <?php endforeach; ?>
+</div>
 <?php endif; ?>
 </section>
 <?php endif; ?>
@@ -1310,6 +1936,7 @@ $dbError = '';
 $projects = [];
 $tasks = [];
 $messagesByTask = [];
+$attachmentsByTask = [];
 $agentNames = [];
 $filterProject = 0;
 $filterStatus = '';
@@ -1322,7 +1949,7 @@ $dbNow = '';
 
 try {
     $pdo = db($config);
-    // Daily archive run: done tasks from before today (Europe/Berlin).
+    // Archive run: final tasks whose last update is older than 2 hours.
     archive_done_tasks($pdo);
 
     try {
@@ -1423,6 +2050,7 @@ try {
         foreach ($st->fetchAll() as $msg) {
             $messagesByTask[(int)$msg['task_id']][] = $msg;
         }
+        $attachmentsByTask = attachments_for_tasks($pdo, $taskIds);
     }
 } catch (Throwable $ex) {
     http_response_code(500);
@@ -1491,6 +2119,43 @@ foreach ($tasks as $task) {
 $shownTaskCount = count($tasks);
 $firstTaskId = $tasks !== [] ? (int)$tasks[0]['id'] : 0;
 
+// Confirmation view for archive actions (?ask=...). No JavaScript on this page.
+$askMode = is_string($_GET['ask'] ?? null) ? (string)$_GET['ask'] : '';
+$askTask = null;
+$askProject = null;
+$askCount = 0;
+if ($askMode === 'archive' && isset($_GET['task']) && ctype_digit((string)$_GET['task'])) {
+    $askId = (int)$_GET['task'];
+    foreach ($tasks as $task) {
+        if ((int)$task['id'] === $askId && in_array((string)$task['status'], ['done', 'failed', 'cancelled'], true)) {
+            $askTask = $task;
+            break;
+        }
+    }
+    if ($askTask === null) {
+        $archiveError = 'Diese Aufgabe lässt sich nicht archivieren.';
+    }
+} elseif ($askMode === 'archive_project' && isset($_GET['project']) && ctype_digit((string)$_GET['project'])) {
+    $askProjectId = (int)$_GET['project'];
+    foreach ($projects as $project) {
+        if ((int)$project['id'] === $askProjectId) {
+            $askProject = $project;
+            break;
+        }
+    }
+    if ($askProject !== null) {
+        try {
+            $st = $pdo->prepare("SELECT COUNT(*) FROM tasks WHERE project_id = ? AND archived_at IS NULL AND status IN ('done', 'failed', 'cancelled')");
+            $st->execute([$askProjectId]);
+            $askCount = (int)$st->fetchColumn();
+        } catch (Throwable $ex) {
+            $askCount = 0;
+        }
+    } else {
+        $archiveError = 'Projekt nicht gefunden.';
+    }
+}
+
 page_head('Übersicht', $activeCss);
 ?>
 <main class="shell">
@@ -1503,7 +2168,6 @@ page_head('Übersicht', $activeCss);
 </div>
 </div>
 <div class="topbar-actions">
-<a class="btn btn-ghost archive-link" href="uebersicht.php?archiv=1">Archiv <span class="status-count"><?= $archiveCount ?></span></a>
 <form method="post" action="uebersicht.php">
 <input type="hidden" name="action" value="logout">
 <input type="hidden" name="csrf" value="<?= e($_SESSION['csrf']) ?>">
@@ -1515,14 +2179,93 @@ page_head('Übersicht', $activeCss);
 <?php if ($dbError !== ''): ?>
 <div class="panel" style="padding:16px"><p class="error-box" style="margin:0" role="alert"><?= e($dbError) ?></p></div>
 <?php else: ?>
+<?php if ($archiveError !== ''): ?><p class="error-text" role="alert"><?= e($archiveError) ?></p><?php endif; ?>
+<?php if (isset($_GET['arch']) && is_string($_GET['arch'])): ?>
+<?php if ($_GET['arch'] === 'task'): ?><p class="saved-note" role="status">Aufgabe ins Archiv gelegt. Wiederherstellen geht im Archiv.</p><?php endif; ?>
+<?php if ($_GET['arch'] === 'project'): ?><p class="saved-note" role="status"><?= isset($_GET['n']) && ctype_digit((string)$_GET['n']) ? (int)$_GET['n'] : 0 ?> Aufgaben ins Archiv gelegt.</p><?php endif; ?>
+<?php endif; ?>
+<?php if ($askTask !== null): ?>
+<section class="panel confirm-panel" aria-labelledby="confirm-title">
+<h2 id="confirm-title">Aufgabe archivieren?</h2>
+<p>#<?= (int)$askTask['id'] ?> <?= e((string)$askTask['title']) ?> (<?= e((string)$askTask['project_name']) ?>) wandert ins Archiv. Der Verlauf bleibt lesbar, du kannst die Aufgabe jederzeit wiederherstellen.</p>
+<form class="confirm-actions" method="post" action="uebersicht.php">
+<input type="hidden" name="action" value="archive_task">
+<input type="hidden" name="csrf" value="<?= e($_SESSION['csrf']) ?>">
+<input type="hidden" name="task_id" value="<?= (int)$askTask['id'] ?>">
+<button class="btn" type="submit">Archivieren</button>
+<a class="btn btn-ghost" href="uebersicht.php#liste">Abbrechen</a>
+</form>
+</section>
+<?php endif; ?>
+<?php if ($askProject !== null): ?>
+<section class="panel confirm-panel" aria-labelledby="confirm-title">
+<h2 id="confirm-title">Projekt archivieren?</h2>
+<p>Aus <?= e((string)$askProject['name']) ?> wandern <?= $askCount ?> erledigte, fehlgeschlagene oder stornierte Aufgaben ins Archiv. Der Verlauf bleibt lesbar, du kannst jede Aufgabe einzeln wiederherstellen.</p>
+<form class="confirm-actions" method="post" action="uebersicht.php">
+<input type="hidden" name="action" value="archive_project">
+<input type="hidden" name="csrf" value="<?= e($_SESSION['csrf']) ?>">
+<input type="hidden" name="project_id" value="<?= (int)$askProject['id'] ?>">
+<button class="btn" type="submit"><?= $askCount === 1 ? '1 Aufgabe archivieren' : $askCount . ' Aufgaben archivieren' ?></button>
+<a class="btn btn-ghost" href="uebersicht.php#liste">Abbrechen</a>
+</form>
+</section>
+<?php endif; ?>
+<section class="arch-strip" aria-label="Archiv">
+<div class="arch-strip-main">
+<span class="arch-strip-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8"/><path d="M10 12h4"/></svg></span>
+<div class="arch-strip-text">
+<p class="arch-strip-title">Archiv <span class="arch-strip-count"><?= $archiveCount ?></span></p>
+<p class="arch-strip-sub">Erledigte und stornierte Aufgaben bleiben hier vollständig lesbar.</p>
+</div>
+</div>
+<div class="arch-strip-actions">
+<a class="btn btn-ghost" href="uebersicht.php?archiv=1">Archiv öffnen</a>
+<?php if ($projects !== []): ?>
+<details class="arch-menu">
+<summary>Projekt archivieren <span aria-hidden="true">▾</span></summary>
+<div class="arch-menu-panel">
+<form method="get" action="uebersicht.php">
+<input type="hidden" name="ask" value="archive_project">
+<label class="field-label" for="clean-project">Nur erledigte und stornierte Aufgaben</label>
+<select id="clean-project" name="project" required>
+<?php foreach ($projects as $project): ?><option value="<?= (int)$project['id'] ?>"><?= e((string)$project['name']) ?></option><?php endforeach; ?>
+</select>
+<button class="btn btn-ghost" type="submit">Weiter</button>
+</form>
+</div>
+</details>
+<?php endif; ?>
+</div>
+</section>
+<section class="stats" aria-label="Kennzahlen">
+<div class="stat-card"><small>Offen</small><strong><?= (int)($statusCounts['open'] ?? 0) ?></strong></div>
+<div class="stat-card cy"><small>In Arbeit</small><strong><?= (int)($statusCounts['in_progress'] ?? 0) ?></strong></div>
+<div class="stat-card warn"><small>Wartet auf Antwort</small><strong><?= (int)($statusCounts['waiting'] ?? 0) ?></strong></div>
+<div class="stat-card ok"><small>Erledigt</small><strong><?= (int)($statusCounts['done'] ?? 0) ?></strong></div>
+</section>
 <?php if (isset($_GET['answered']) && ctype_digit((string)$_GET['answered'])): ?>
 <p class="saved-note" role="status">Antwort gespeichert.</p>
 <?php endif; ?>
 <?php if (isset($_GET['deleted']) && ctype_digit((string)$_GET['deleted'])): ?>
 <p class="saved-note" role="status">Nachricht gelöscht.</p>
 <?php endif; ?>
+<?php if (isset($_GET['replied']) && ctype_digit((string)$_GET['replied'])): ?>
+<p class="saved-note" role="status">Antwort gespeichert.</p>
+<?php endif; ?>
+<?php if (isset($_GET['attached']) && ctype_digit((string)$_GET['attached'])): ?>
+<p class="saved-note" role="status">Anhang hochgeladen.</p>
+<?php endif; ?>
+<?php if (isset($_GET['attachment_deleted']) && ctype_digit((string)$_GET['attachment_deleted'])): ?>
+<p class="saved-note" role="status">Anhang gelöscht.</p>
+<?php endif; ?>
 <?php if ($deleteError !== ''): ?>
 <p class="error-box" role="alert"><?= e($deleteError) ?></p>
+<?php endif; ?>
+<?php if ($attachmentError !== ''): ?>
+<p class="error-box" role="alert"><?= e($attachmentError) ?></p>
+<?php endif; ?>
+<?php if ($replyError !== ''): ?>
+<p class="error-box" role="alert"><?= e($replyError) ?></p>
 <?php endif; ?>
 
 <section class="panel queue-panel" aria-labelledby="queue-title">
@@ -1574,32 +2317,16 @@ page_head('Übersicht', $activeCss);
 <?php endif; ?>
 </section>
 
-<section class="panel toolbar" aria-label="Filter">
-<form class="filters" method="get" action="uebersicht.php">
-<div class="field">
-<label class="field-label" for="filter-project">Projekt</label>
-<select id="filter-project" name="project">
-<option value="">Alle Projekte</option>
-<?php foreach ($projects as $project): ?>
-<option value="<?= (int)$project['id'] ?>"<?= $filterProject === (int)$project['id'] ? ' selected' : '' ?>><?= e($project['name']) ?></option>
+<section class="toolbar" aria-label="Filter">
+<div class="project-bar">
+<span class="lab">Projekte</span>
+<a class="proj<?= $filterProject === 0 ? ' on' : '' ?>" href="<?= e('uebersicht.php' . ($filterStatus !== '' ? '?status=' . $filterStatus : '') . '#liste') ?>">Alle Projekte</a>
+<?php foreach ($projects as $project): $pParams = ['project' => (int)$project['id']]; if ($filterStatus !== '') { $pParams['status'] = $filterStatus; } ?>
+<a class="proj<?= $filterProject === (int)$project['id'] ? ' on' : '' ?>" href="<?= e('uebersicht.php?' . http_build_query($pParams) . '#liste') ?>"><?= e($project['name']) ?></a>
 <?php endforeach; ?>
-</select>
-</div>
-<div class="field">
-<label class="field-label" for="filter-status">Status</label>
-<select id="filter-status" name="status">
-<option value="">Alle Status</option>
-<?php foreach (VIEW_STATUSES as $key => $label): ?>
-<option value="<?= e($key) ?>"<?= $filterStatus === $key ? ' selected' : '' ?>><?= e($label) ?></option>
-<?php endforeach; ?>
-</select>
-</div>
-<div class="filter-actions">
-<button class="btn" type="submit">Filtern</button>
-<?php if ($filterActive): ?><a class="link-quiet" href="uebersicht.php">Zurücksetzen</a><?php endif; ?>
-</div>
-</form>
+<span class="sp"></span>
 <p class="summary"><?= $shownTaskCount ?> <?= $shownTaskCount === 1 ? 'Unterhaltung' : 'Unterhaltungen' ?></p>
+</div>
 <nav class="status-tabs" aria-label="Status">
 <a class="status-tab<?= $filterStatus === '' ? ' active' : '' ?>" href="<?= e('uebersicht.php' . ($tabQuery !== [] ? '?' . http_build_query($tabQuery) : '') . '#liste') ?>">Alle <span class="status-count"><?= $totalCount ?></span></a>
 <?php foreach (VIEW_STATUSES as $key => $label): ?>
@@ -1675,6 +2402,9 @@ Andere Filter wählen oder <a href="uebersicht.php">alle anzeigen</a>.
 </span>
 </span>
 </a>
+<?php if (in_array($status, ['done', 'failed', 'cancelled'], true)): ?>
+<div class="task-acts"><a class="act-link" href="uebersicht.php?ask=archive&amp;task=<?= $tid ?>#liste">Archivieren</a></div>
+<?php endif; ?>
 </li>
 <?php endforeach; ?>
 </ol>
@@ -1683,37 +2413,52 @@ Andere Filter wählen oder <a href="uebersicht.php">alle anzeigen</a>.
 <section class="threads" aria-label="Verlauf">
 <a class="back-link" href="#liste">← Alle Unterhaltungen</a>
 <?php foreach ($tasks as $task): ?>
-<?php render_task_thread($task, $messagesByTask[(int)$task['id']] ?? [], $dbNow); ?>
+<?php render_task_thread($task, $messagesByTask[(int)$task['id']] ?? [], $dbNow, false, $attachmentsByTask[(int)$task['id']] ?? [], $replyErrorTarget, $replyDraft); ?>
 <?php endforeach; ?>
 </section>
 </div>
 
-<?php endif; ?>
-
-<?php $agentTokens = agent_token_names($config); ?>
-<?php if ($agentTokens !== []): ?>
-<section class="panel agents-panel" aria-labelledby="agents-title">
-<h2 id="agents-title" class="agents-title">Agenten</h2>
-<p class="agents-hint">Anzeigename für jeden Token. Leer lassen: Dann erscheint der Token-Name.</p>
-<?php if ($agentError !== ''): ?><p class="error-text" role="alert"><?= e($agentError) ?></p><?php endif; ?>
-<?php if (($_GET['saved'] ?? '') === 'agents'): ?><p class="saved-note" role="status">Namen gespeichert.</p><?php endif; ?>
-<form class="agents-form" method="post" action="uebersicht.php">
-<input type="hidden" name="action" value="save_agents">
-<input type="hidden" name="csrf" value="<?= e($_SESSION['csrf']) ?>">
-<div class="agents-grid">
-<?php foreach ($agentTokens as $i => $tokenName): ?>
-<div class="field">
-<label class="field-label" for="agent-name-<?= $i ?>"><?= e($tokenName) ?></label>
-<input id="agent-name-<?= $i ?>" type="text" name="display_name[<?= e($tokenName) ?>]" value="<?= e($agentNames[$tokenName] ?? '') ?>" maxlength="100" autocomplete="off">
-</div>
-<?php endforeach; ?>
-</div>
-<button class="btn" type="submit">Speichern</button>
-</form>
-</section>
 <?php endif; ?>
 
 <?php endif; ?>
 </main>
+<script>
+(function () {
+  document.addEventListener('submit', function (ev) {
+    var form = ev.target;
+    if (!form || !form.classList || !form.classList.contains('attachment-upload-form')) return;
+    if (!window.fetch || !window.URLSearchParams) return;
+    var input = form.querySelector('input[type=file]');
+    if (!input || !input.files || !input.files.length) return;
+    ev.preventDefault();
+    var file = input.files[0];
+    var hint = form.querySelector('.attachment-upload-error');
+    var btn = form.querySelector('button[type=submit]');
+    if (hint) hint.textContent = '';
+    if (btn) btn.disabled = true;
+    var params = new URLSearchParams();
+    params.set('action', 'upload_attachment_raw');
+    params.set('task_id', form.querySelector('input[name=task_id]').value);
+    var mid = form.querySelector('input[name=message_id]');
+    if (mid) params.set('message_id', mid.value);
+    params.set('filename', file.name);
+    fetch('uebersicht.php?' + params.toString(), {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {'Content-Type': 'application/octet-stream', 'X-CSRF-Token': form.querySelector('input[name=csrf]').value},
+      body: file
+    }).then(function (r) {
+      return r.json().catch(function () { return {ok: false, error: 'Anhang konnte nicht gespeichert werden.'}; });
+    }).then(function (j) {
+      if (j && j.ok && j.redirect) { window.location.href = j.redirect; return; }
+      if (hint) hint.textContent = (j && j.error) ? j.error : 'Anhang konnte nicht gespeichert werden.';
+      if (btn) btn.disabled = false;
+    }).catch(function () {
+      if (hint) hint.textContent = 'Anhang konnte nicht gespeichert werden.';
+      if (btn) btn.disabled = false;
+    });
+  });
+})();
+</script>
 </body>
 </html>

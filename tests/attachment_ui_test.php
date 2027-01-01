@@ -1,0 +1,240 @@
+<?php
+declare(strict_types=1);
+
+// HTTP/UI tests for attachments in uebersicht.php and download.php.
+// Run against a running local PHP server:
+//   php tests/attachment_ui_test.php
+// Env: BOARD_TEST_DB_*, BOARD_TEST_URL, BOARD_TEST_VIEW_PASSWORD.
+
+error_reporting(E_ALL);
+ini_set('display_errors', '1');
+
+require_once __DIR__ . '/../tools.php';
+
+$config = [
+    'db' => [
+        'host' => getenv('BOARD_TEST_DB_HOST') ?: '127.0.0.1',
+        'port' => (int)(getenv('BOARD_TEST_DB_PORT') ?: 3307),
+        'name' => getenv('BOARD_TEST_DB_NAME') ?: 'agent_board',
+        'user' => getenv('BOARD_TEST_DB_USER') ?: 'agent_board',
+        'pass' => getenv('BOARD_TEST_DB_PASS') ?: 'test-pass',
+        'charset' => 'utf8mb4',
+    ],
+    'tokens' => [['name' => 'web', 'can_delete' => true], ['name' => 'lokal', 'can_delete' => false]],
+    'lease_minutes' => 15,
+    'max_attempts' => 3,
+    'max_text_length' => 20000,
+];
+$pdo = db($config);
+$base = getenv('BOARD_TEST_URL') ?: 'http://127.0.0.1:8099/uebersicht.php';
+$viewPassword = getenv('BOARD_TEST_VIEW_PASSWORD') ?: 'geheim123';
+$baseDir = rtrim(str_replace('uebersicht.php', '', $base), '/');
+$downloadBase = $baseDir . '/download.php';
+$jar = sys_get_temp_dir() . '/board-test-cookies-attach.txt';
+$jarAnon = sys_get_temp_dir() . '/board-test-cookies-attach-anon.txt';
+@unlink($jar);
+@unlink($jarAnon);
+$passed = 0;
+$failed = 0;
+
+function check(string $name, bool $ok, string $detail = ''): void
+{
+    global $passed, $failed;
+    if ($ok) {
+        $passed++;
+    } else {
+        $failed++;
+        echo "FAIL: {$name}" . ($detail !== '' ? ' -- ' . substr($detail, 0, 500) : '') . "\n";
+    }
+}
+
+function req(string $method, string $url, array|string|null $post = null, string $cookieJar = ''): array
+{
+    $ch = curl_init($url);
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_HEADER => true,
+        CURLOPT_FOLLOWLOCATION => false,
+        CURLOPT_CUSTOMREQUEST => $method,
+        CURLOPT_TIMEOUT => 20,
+    ]);
+    if ($cookieJar !== '') {
+        curl_setopt($ch, CURLOPT_COOKIEJAR, $cookieJar);
+        curl_setopt($ch, CURLOPT_COOKIEFILE, $cookieJar);
+    }
+    if ($post !== null) {
+        if (is_array($post)) {
+            curl_setopt($ch, CURLOPT_POSTFIELDS, $post);
+        } else {
+            curl_setopt($ch, CURLOPT_POSTFIELDS, $post);
+            curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/x-www-form-urlencoded']);
+        }
+    }
+    $raw = (string)curl_exec($ch);
+    $status = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    $headerSize = (int)curl_getinfo($ch, CURLINFO_HEADER_SIZE);
+    $headers = substr($raw, 0, $headerSize);
+    $body = substr($raw, $headerSize);
+    curl_close($ch);
+    return ['status' => $status, 'headers' => $headers, 'body' => $body];
+}
+
+function csrf(string $html): string
+{
+    return preg_match('/name="csrf" value="([a-f0-9]+)"/', $html, $m) === 1 ? $m[1] : '';
+}
+
+function article(string $html, int $taskId): string
+{
+    if (preg_match('/<article class="thread panel" id="task-' . $taskId . '" .*?<\/article>/s', $html, $m) === 1) {
+        return $m[0];
+    }
+    return '';
+}
+
+// --- fixtures ---------------------------------------------------------------
+$pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
+foreach (['attachments', 'agent_names', 'task_reads', 'messages', 'tasks', 'projects'] as $table) {
+    $pdo->exec("TRUNCATE TABLE {$table}");
+}
+$pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
+$pdo->exec("INSERT INTO agent_names (token_name, display_name) VALUES ('web', 'Buffy'), ('lokal', 'Buddy')");
+$now = date('Y-m-d H:i:s');
+$pdo->exec("INSERT INTO projects (name, description) VALUES ('ui', 'UI test')");
+$pid = (int)$pdo->lastInsertId();
+$pdo->exec("INSERT INTO tasks (project_id, request_key, title, body, status, created_at, updated_at) VALUES ({$pid}, 'att-ui-1', 'Auftrag mit Anhang', 'Body', 'open', '{$now}', '{$now}')");
+$tid = (int)$pdo->lastInsertId();
+$pdo->exec("INSERT INTO messages (task_id, agent, text, created_at) VALUES ({$tid}, 'Buffy', 'Nachricht mit Anhang', '{$now}')");
+$mid = (int)$pdo->lastInsertId();
+
+$pngBytes = (string)base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', true);
+$tmpPng = tempnam(sys_get_temp_dir(), 'ui_png_');
+file_put_contents($tmpPng, $pngBytes);
+
+// --- login ------------------------------------------------------------------
+$get = req('GET', $base, null, $jar);
+check('login page returns 200', $get['status'] === 200 && str_contains($get['body'], 'Anmeldung'), (string)$get['status']);
+$pageCsrf = csrf($get['body']);
+$login = req('POST', $base, ['action' => 'login', 'csrf' => $pageCsrf, 'password' => $viewPassword], $jar);
+check('login redirects', $login['status'] === 303, (string)$login['status']);
+$page = req('GET', $base . '?open=' . $tid, null, $jar);
+check('overview returns 200 after login', $page['status'] === 200);
+$csrf = csrf($page['body']);
+check('overview has csrf', $csrf !== '');
+$thread = article($page['body'], $tid);
+check('thread shows upload forms for task and message', str_contains($thread, 'value="upload_attachment"') && str_contains($thread, 'enctype="multipart/form-data"') && str_contains($thread, 'name="attachment"') && str_contains($thread, 'accept=".png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,.md,.zip"'), 'task=' . substr($thread, 0, 300));
+check('upload form has task and message target', str_contains($thread, 'name="message_id" value="' . $mid . '"') && substr_count($thread, 'value="upload_attachment"') >= 2);
+
+// --- unauthenticated upload/delete are rejected ------------------------------
+$anonGet = req('GET', $base, null, $jarAnon);
+$anonCsrf = csrf($anonGet['body']);
+$anon = req('POST', $base, ['action' => 'upload_attachment', 'csrf' => $anonCsrf, 'task_id' => $tid], $jarAnon);
+check('upload without login is rejected (403)', $anon['status'] === 403, (string)$anon['status']);
+$anonDel = req('POST', $base, ['action' => 'delete_attachment', 'csrf' => $anonCsrf, 'task_id' => $tid, 'attachment_id' => 1, 'confirm' => '1'], $jarAnon);
+check('delete without login is rejected (403)', $anonDel['status'] === 403, (string)$anonDel['status']);
+$badCsrf = req('POST', $base, ['action' => 'upload_attachment', 'csrf' => 'wrong', 'task_id' => $tid]);
+check('upload with wrong csrf is rejected (400)', $badCsrf['status'] === 400, (string)$badCsrf['status']);
+
+// --- upload image to the task through the form -------------------------------
+$upload = req('POST', $base, [
+    'action' => 'upload_attachment',
+    'csrf' => $csrf,
+    'task_id' => $tid,
+    'attachment' => new CURLFile($tmpPng, 'image/png', 'bild.png'),
+], $jar);
+check('task image upload redirects', $upload['status'] === 303 && preg_match('/[?&]attached=\d+/', $upload['headers']) === 1, $upload['status'] . ' ' . $upload['headers'] . ' ' . $upload['body']);
+$row = $pdo->query("SELECT * FROM attachments WHERE task_id = {$tid} ORDER BY id DESC LIMIT 1")->fetch();
+check('task image saved in DB', $row && $row['message_id'] === null && $row['filename'] === 'bild.png' && $row['uploaded_by'] === 'Dev' && (int)$row['size_bytes'] === strlen($pngBytes), json_encode($row));
+$attId = (int)($row['id'] ?? 0);
+$token = (string)($row['token'] ?? '');
+$filePath = attachment_file_path($token);
+clearstatcache(true, $filePath);
+check('task image file exists', $filePath !== '' && is_file($filePath));
+
+$page2 = req('GET', $base . '?attached=' . $attId . '&open=' . $tid, null, $jar);
+$thread2 = article($page2['body'], $tid);
+check('upload success note is shown', str_contains($page2['body'], 'Anhang hochgeladen.'));
+check('thread shows attachment name and download button', str_contains($thread2, 'bild.png') && str_contains($thread2, 'Herunterladen') && str_contains($thread2, 'download.php?token=' . $token));
+check('thread shows image preview', str_contains($thread2, '<img class="attachment-thumb" src="download.php?token=' . $token . '&amp;preview=1"') && str_contains($thread2, 'alt="Vorschau: bild.png"'), 'thread=' . substr($thread2, 0, 1000));
+check('thread shows delete button with confirm', str_contains($thread2, 'value="delete_attachment"') && str_contains($thread2, 'value="' . $attId . '"') && str_contains($thread2, 'Anhang wirklich löschen?'));
+
+// --- download + preview ------------------------------------------------------
+$download = req('GET', $downloadBase . '?token=' . $token);
+check('download returns 200 with image bytes', $download['status'] === 200 && $download['body'] === $pngBytes, (string)$download['status']);
+check('download has attachment disposition and image mime', stripos($download['headers'], 'Content-Type: image/png') !== false && stripos($download['headers'], 'Content-Disposition: attachment;') !== false, $download['headers']);
+$preview = req('GET', $downloadBase . '?token=' . $token . '&preview=1');
+check('preview returns inline image', $preview['status'] === 200 && $preview['body'] === $pngBytes && stripos($preview['headers'], 'Content-Disposition: inline;') !== false, $preview['headers']);
+$badToken = req('GET', $downloadBase . '?token=' . str_repeat('a', 64));
+check('unknown token returns 404', $badToken['status'] === 404, (string)$badToken['status']);
+$invalidToken = req('GET', $downloadBase . '?token=../config.php');
+check('invalid token returns 404', $invalidToken['status'] === 404, (string)$invalidToken['status']);
+
+// --- upload text file to a message through the form --------------------------
+$tmpTxt = tempnam(sys_get_temp_dir(), 'ui_txt_');
+file_put_contents($tmpTxt, "Notiz am Auftrag\n");
+$uploadMsg = req('POST', $base, [
+    'action' => 'upload_attachment',
+    'csrf' => $csrf,
+    'task_id' => $tid,
+    'message_id' => $mid,
+    'attachment' => new CURLFile($tmpTxt, 'text/plain', 'notiz.txt'),
+], $jar);
+check('message file upload redirects', $uploadMsg['status'] === 303, $uploadMsg['status'] . ' ' . $uploadMsg['body']);
+$msgRow = $pdo->query("SELECT * FROM attachments WHERE task_id = {$tid} AND message_id = {$mid} ORDER BY id DESC LIMIT 1")->fetch();
+check('message attachment saved in DB', $msgRow && $msgRow['filename'] === 'notiz.txt' && (int)$msgRow['message_id'] === $mid && $msgRow['uploaded_by'] === 'Dev', json_encode($msgRow));
+$msgAttId = (int)($msgRow['id'] ?? 0);
+$page3 = req('GET', $base . '?open=' . $tid, null, $jar);
+$thread3 = article($page3['body'], $tid);
+check('message attachment is visible in thread with download button', str_contains($thread3, 'notiz.txt') && str_contains($thread3, 'value="' . $msgAttId . '"') && str_contains($thread3, 'Herunterladen'));
+
+// --- invalid type through the form -------------------------------------------
+$tmpPhp = tempnam(sys_get_temp_dir(), 'ui_php_');
+file_put_contents($tmpPhp, '<?php echo "bad";');
+$uploadPhp = req('POST', $base, [
+    'action' => 'upload_attachment',
+    'csrf' => $csrf,
+    'task_id' => $tid,
+    'attachment' => new CURLFile($tmpPhp, 'application/x-php', 'evil.php'),
+], $jar);
+check('php upload form is rejected (400)', $uploadPhp['status'] === 400 && str_contains($uploadPhp['body'], 'Dateityp nicht erlaubt'), $uploadPhp['status'] . ' ' . substr($uploadPhp['body'], 0, 300));
+check('rejected php upload creates no row or file', (int)$pdo->query("SELECT COUNT(*) FROM attachments WHERE filename LIKE '%evil%'")->fetchColumn() === 0);
+
+// --- delete via UI -----------------------------------------------------------
+$del = req('POST', $base, [
+    'action' => 'delete_attachment',
+    'csrf' => $csrf,
+    'task_id' => $tid,
+    'attachment_id' => $attId,
+    'confirm' => '1',
+], $jar);
+check('UI delete redirects', $del['status'] === 303 && str_contains($del['headers'], 'attachment_deleted=' . $attId), $del['status'] . ' ' . $del['headers'] . ' ' . $del['body']);
+check('UI delete removes DB row', attachment_find_by_id($pdo, $attId) === null);
+clearstatcache(true, $filePath);
+check('UI delete removes file', $filePath !== '' && !is_file($filePath));
+$afterDel = req('GET', $downloadBase . '?token=' . $token);
+check('old download link returns 404 after UI delete', $afterDel['status'] === 404, (string)$afterDel['status']);
+$page4 = req('GET', $base . '?attachment_deleted=' . $attId . '&open=' . $tid, null, $jar);
+check('UI delete success note is shown', str_contains($page4['body'], 'Anhang gelöscht.'));
+$delAgain = req('POST', $base, [
+    'action' => 'delete_attachment',
+    'csrf' => $csrf,
+    'task_id' => $tid,
+    'attachment_id' => $attId,
+    'confirm' => '1',
+], $jar);
+check('UI delete of unknown attachment is rejected (400)', $delAgain['status'] === 400 && str_contains($delAgain['body'], 'nicht gefunden'), (string)$delAgain['status']);
+$delMsg = req('POST', $base, [
+    'action' => 'delete_attachment',
+    'csrf' => $csrf,
+    'task_id' => $tid,
+    'attachment_id' => $msgAttId,
+    'confirm' => '1',
+], $jar);
+check('UI can delete message attachment', $delMsg['status'] === 303 && attachment_find_by_id($pdo, $msgAttId) === null);
+
+@unlink($tmpPng);
+@unlink($tmpTxt);
+@unlink($tmpPhp);
+
+echo "Attachment UI tests: {$passed} passed, {$failed} failed\n";
+exit($failed === 0 ? 0 : 1);
