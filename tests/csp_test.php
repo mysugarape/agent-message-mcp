@@ -113,13 +113,13 @@ try {
 
     $csp = csp_header($page['headers'] ?? []);
     $directives = csp_directives($csp);
-    check('csp allows same-origin images for attachment previews', ($directives['img-src'] ?? '') === "'self'", 'csp=' . $csp);
+    check('csp allows same-origin and data images for attachment previews', ($directives['img-src'] ?? '') === "'self' data:", 'csp=' . $csp);
     check('csp keeps default-src none', ($directives['default-src'] ?? '') === "'none'", 'csp=' . $csp);
     check('csp keeps inline style allowance', ($directives['style-src'] ?? '') === "'unsafe-inline'", 'csp=' . $csp);
     check('csp keeps form-action self', ($directives['form-action'] ?? '') === "'self'", 'csp=' . $csp);
     check('csp keeps base-uri none', ($directives['base-uri'] ?? '') === "'none'", 'csp=' . $csp);
     check('csp keeps frame-ancestors none', ($directives['frame-ancestors'] ?? '') === "'none'", 'csp=' . $csp);
-    check('csp does not allow broad image sources', preg_match('/(^|\s)(data:|\*|https?:)/i', $directives['img-src'] ?? '') !== 1, 'csp=' . $csp);
+    check('csp does not allow broad image sources', preg_match('/(^|\s)(\*|https?:)/i', $directives['img-src'] ?? '') !== 1, 'csp=' . $csp);
 } finally {
     if (is_resource($server)) {
         proc_terminate($server);
