@@ -197,7 +197,7 @@ check('anonymous sees no data', !str_contains($anon['body'], 'Hallo Buddy') && !
 check('security header nosniff', stripos($anon['headers'], 'X-Content-Type-Options: nosniff') !== false);
 check('security header frame', stripos($anon['headers'], 'X-Frame-Options: DENY') !== false);
 check('security header referrer', stripos($anon['headers'], 'Referrer-Policy: no-referrer') !== false);
-check('security header csp', stripos($anon['headers'], "Content-Security-Policy: default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'") !== false);
+check('security header csp', stripos($anon['headers'], "Content-Security-Policy: default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'") !== false);
 check('security header cache', stripos($anon['headers'], 'Cache-Control: no-store') !== false);
 
 $loginCsrf = csrf($anon['body']);
