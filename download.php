@@ -59,7 +59,7 @@ $preview = $isImage && (string)($_GET['preview'] ?? '') === '1';
 $asciiName = preg_replace('/[^A-Za-z0-9._ ()-]+/', '_', $filename) ?? 'datei';
 $asciiName = $asciiName !== '' ? $asciiName : 'datei';
 
-header('Content-Type: ' . $mime);
+header('Content-Type: ' . ($mime === 'text/csv' ? 'text/csv; charset=utf-8' : $mime));
 header('Content-Length: ' . (string)filesize($path));
 header('Content-Disposition: ' . ($preview ? 'inline' : 'attachment') . '; filename="' . addcslashes($asciiName, '"\\') . '"; filename*=UTF-8\'\'' . rawurlencode($filename));
 

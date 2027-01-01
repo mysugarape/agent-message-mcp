@@ -201,7 +201,7 @@ function tool_catalogue(): array
         ],
         [
             'name' => 'create_attachment',
-            'description' => 'Attach a file to a task or to one message of a task. Allowed file types: png, jpg, jpeg, gif, webp, pdf, txt, md, zip. Maximum size: 10 MB. Send the file content as base64 in content_base64, with filename as the display name. The file is stored under a random token; the returned attachment has a download_url with that token. Uploads are allowed for every valid token.',
+            'description' => 'Attach a file to a task or to one message of a task. Allowed file types: png, jpg, jpeg, gif, webp, pdf, txt, md, zip, csv. Maximum size: 10 MB. Send the file content as base64 in content_base64, with filename as the display name. The file is stored under a random token; the returned attachment has a download_url with that token. Uploads are allowed for every valid token.',
             'inputSchema' => [
                 'type' => 'object',
                 'properties' => [
