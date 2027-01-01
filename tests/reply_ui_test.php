@@ -131,7 +131,9 @@ check('overview keeps attachment CSP', stripos($page['headers'], "Content-Securi
 check('every normal message has a visible reply button', substr_count($thread, '<summary>Antworten</summary>') === 3, 'count=' . substr_count($thread, '<summary>Antworten</summary>'));
 check('reply forms target the three normal messages', str_contains($thread, 'name="reply_to" value="' . $m1 . '"') && str_contains($thread, 'name="reply_to" value="' . $m2 . '"') && str_contains($thread, 'name="reply_to" value="' . $m3 . '"'));
 check('deleted and system messages have no reply form', !str_contains($thread, 'name="reply_to" value="' . $m4 . '"') && !str_contains($thread, 'name="reply_to" value="' . $m5 . '"'));
-check('reply form uploads files with the normal allowed types', str_contains($thread, 'value="reply_message"') && str_contains($thread, 'enctype="multipart/form-data"') && str_contains($thread, 'name="text"') && str_contains($thread, 'name="attachment"') && str_contains($thread, 'accept=".png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,.md,.zip,.csv"'));
+check('reply form uploads files with the normal allowed types', str_contains($thread, 'value="reply_message"') && str_contains($thread, 'enctype="multipart/form-data"') && str_contains($thread, 'name="text"') && str_contains($thread, 'name="attachment"') && str_contains($thread, 'accept=".' . implode(',.', array_keys(attachment_allowed_types())) . '"'));
+check('message actions are grouped in one tidy action row', substr_count($thread, '<div class="chat-actions">') === 3 && substr_count($thread, 'class="chat-reply"') === 3);
+check('reply button styles cover alignment, open state and mobile', str_contains($page['body'], '.chat-reply>summary::before') && str_contains($page['body'], '.chat-turn.right .chat-actions') && str_contains($page['body'], '.chat-reply[open]>summary') && str_contains($page['body'], '@media(max-width:640px)'));
 $posM1 = strpos($thread, 'Erste Nachricht von Buffy');
 $posM2 = strpos($thread, 'Antwort von Buddy auf Buffy');
 $posM3 = strpos($thread, 'Spätere Nachricht nach Buddys Antwort');

@@ -161,15 +161,68 @@ $msgAttId = (int)($msgCreated['data']['attachment']['id'] ?? 0);
 $msgAtt = $msgCreated['data']['attachment'] ?? [];
 check('text attachment has no preview url', ($msgAtt['preview_url'] ?? null) === null);
 $filtered = tool('list_attachments', ['task_id' => $tid, 'message_id' => $mid], 'web');
-check('list_attachments filters by message_id', $filtered['ok'] && count($filtered['data']['attachments'] ?? []) === 1 && (int)($filtered['data']['attachments'][0]['id'] ?? 0) === $msgAttId, $filtered['text']);
+$filteredIds = array_map(static fn(array $a): int => (int)($a['id'] ?? 0), $filtered['data']['attachments'] ?? []);
+check('list_attachments filters by message_id', $filtered['ok'] && count($filteredIds) === 2 && in_array($msgAttId, $filteredIds, true) && in_array((int)($csvAtt['id'] ?? 0), $filteredIds, true), $filtered['text']);
 $wrongMsg = tool('create_attachment', ['task_id' => $tid, 'message_id' => 999999, 'filename' => 'x.txt', 'content_base64' => base64_encode('x')], 'web');
 check('attachment to unknown message is rejected', !$wrongMsg['ok'] && str_contains($wrongMsg['text'], 'Unknown message'), $wrongMsg['text']);
+
+// --- more regular file types -----------------------------------------------
+function make_minimal_ooxml(): string
+{
+    $tmp = tempnam(sys_get_temp_dir(), 'ooxml_');
+    @unlink($tmp);
+    if (class_exists('ZipArchive')) {
+        $zip = new ZipArchive();
+        if ($zip->open($tmp, ZipArchive::CREATE) === true) {
+            $zip->addFromString('[Content_Types].xml', '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/></Types>');
+            $zip->close();
+            $bytes = (string)file_get_contents($tmp);
+            @unlink($tmp);
+            return $bytes;
+        }
+    }
+    return "PK\x05\x06" . str_repeat("\x00", 18);
+}
+$ooxmlZip = make_minimal_ooxml();
+$allowedSamples = [
+    'seite.html' => ["<!DOCTYPE html>\n<html><head><title>T</title></head><body><h1>Hallo</h1></body></html>\n", 'text/html'],
+    'seite.htm' => ["<html><body><p>Hallo</p></body></html>\n", 'text/html'],
+    'stil.css' => ["body { color: #fff; margin: 0; }\n.box { display: grid; gap: 8px; }\n", 'text/css'],
+    'app.js' => ["function hello(name) {\n  return 'Hallo ' + name;\n}\nconsole.log(hello('Test'));\n", 'text/javascript'],
+    'daten.json' => ["{\"name\":\"test\",\"items\":[1,2,3],\"ok\":true}\n", 'application/json'],
+    'feed.xml' => ["<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<root><item id=\"1\">Test</item></root>\n", 'application/xml'],
+    'grafik.svg' => ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#c8f560"/></svg>', 'image/svg+xml'],
+    'config.yml' => ["name: test\nitems:\n  - one\n  - two\n", 'text/yaml'],
+    'config.yaml' => ["name: test\nitems:\n  - one\n  - two\n", 'text/yaml'],
+    'bericht.docx' => [$ooxmlZip, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+    'tabelle.xlsx' => [$ooxmlZip, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+    'folien.pptx' => [$ooxmlZip, 'application/vnd.openxmlformats-officedocument.presentationml.presentation'],
+    'clip.mp4' => ["\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom" . str_repeat("\x00", 64), 'video/mp4'],
+    'clip.webm' => ["\x1a\x45\xdf\xa3\x9f\x42\x86\x81\x01\x42\xf7\x81\x01\x42\xf2\x81\x04\x42\xf3\x81\x08\x42\x82\x84webm\x42\x87\x81\x02\x42\x85\x81\x02" . str_repeat("\x00", 64), 'video/webm'],
+    'ton.mp3' => ["ID3\x03\x00\x00\x00\x00\x00\x00" . str_repeat("\x00", 48) . "\xff\xfb\x90\x64" . str_repeat("\x00", 100), 'audio/mpeg'],
+];
+foreach ($allowedSamples as $sampleName => [$sampleBytes, $expectedMime]) {
+    $res = tool('create_attachment', ['task_id' => $tid, 'filename' => $sampleName, 'content_base64' => base64_encode($sampleBytes)], 'web');
+    $att = $res['data']['attachment'] ?? [];
+    check("upload accepted for {$sampleName}", $res['ok'] && ($att['mime_type'] ?? '') === $expectedMime && (int)($att['size_bytes'] ?? -1) === strlen($sampleBytes), $res['text']);
+    check("{$sampleName} has no inline preview url", array_key_exists('preview_url', $att) && $att['preview_url'] === null, json_encode($att));
+    if ($res['ok'] && isset($att['id'])) {
+        $dl = tool('download_attachment', ['attachment_id' => (int)$att['id']], 'lokal');
+        check("download returns exact bytes for {$sampleName}", $dl['ok'] && base64_decode((string)($dl['data']['content_base64'] ?? ''), true) === $sampleBytes, $dl['text']);
+        tool('delete_attachment', ['attachment_id' => (int)$att['id']], 'web');
+    }
+}
 
 // --- validation and security -------------------------------------------------
 $php = tool('create_attachment', ['task_id' => $tid, 'filename' => 'shell.php', 'content_base64' => base64_encode('<?php echo 1;')], 'web');
 check('php upload is rejected', !$php['ok'] && str_contains($php['text'], 'type not allowed'), $php['text']);
-$svg = tool('create_attachment', ['task_id' => $tid, 'filename' => 'x.svg', 'content_base64' => base64_encode('<svg></svg>')], 'web');
-check('svg upload is rejected', !$svg['ok'] && str_contains($svg['text'], 'type not allowed'), $svg['text']);
+foreach (['setup.exe' => 'MZ\x90\x00binary', 'install.sh' => "#!/bin/sh\necho hi\n", 'script.bat' => "@echo off\r\necho hi\r\n", 'mod.phtml' => '<?php echo 1;'] as $badName => $badBytes) {
+    $bad = tool('create_attachment', ['task_id' => $tid, 'filename' => $badName, 'content_base64' => base64_encode($badBytes)], 'web');
+    check("executable upload {$badName} is rejected", !$bad['ok'] && str_contains($bad['text'], 'type not allowed'), $bad['text']);
+}
+check('rejection message lists the full allowed whitelist', str_contains($php['text'], 'Allowed: png, jpg, jpeg, gif, webp, svg, pdf, txt, md, csv, html, htm, css, js, json, xml, yml, yaml, docx, xlsx, pptx, mp4, webm, mp3, zip'), $php['text']);
+$fakeHtml = tool('create_attachment', ['task_id' => $tid, 'filename' => 'fake.html', 'content_base64' => base64_encode('<?php echo 1;')], 'web');
+check('php content named html is rejected', !$fakeHtml['ok'] && str_contains($fakeHtml['text'], 'does not match'), $fakeHtml['text']);
 $fakePng = tool('create_attachment', ['task_id' => $tid, 'filename' => 'fake.png', 'content_base64' => base64_encode('<?php echo 1;')], 'web');
 check('php content named png is rejected', !$fakePng['ok'] && (str_contains($fakePng['text'], 'does not match') || str_contains($fakePng['text'], 'Invalid image')), $fakePng['text']);
 $tooBig = tool('create_attachment', ['task_id' => $tid, 'filename' => 'big.txt', 'content_base64' => base64_encode(str_repeat('A', 10485761))], 'web');

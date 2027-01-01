@@ -608,46 +608,72 @@ body:not(:has(.thread:target)) .thread:first-of-type{display:block}
 .archive-search { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
 .archive-search input[type=search] { flex: 1; min-width: 200px; background: #0c1216; border: 1px solid var(--line2); border-radius: 8px; color: var(--text); padding: 9px 11px; }
 /* File attachments */
-.attachment-section{display:grid;gap:8px;margin:0}
+.attachment-section{display:grid;gap:10px;margin:0}
 .attachment-heading{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);font-weight:700;margin:0}
 .attachment-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
-.attachment-item{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#0c1115}
-.attachment-preview{display:block;flex:0 0 auto;max-width:100%}
-.attachment-thumb{display:block;max-width:180px;max-height:130px;border-radius:8px;border:1px solid var(--line2);background:#0b1014;object-fit:contain}
-.attachment-main{display:grid;gap:3px;min-width:0;flex:1 1 160px}
-.attachment-name{font-size:12.5px;font-weight:600;color:#e3eaf0;overflow-wrap:anywhere}
-.attachment-meta{font-size:10.5px;color:var(--faint);overflow-wrap:anywhere}
-.attachment-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-.attachment-actions .btn{min-height:0;padding:7px 10px;font-size:11px}
+.attachment-item{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px;border:1px solid var(--line);border-radius:12px;background:#0c1115;transition:border-color .15s ease,background .15s ease}
+.attachment-item:hover{border-color:#2b3742;background:#0d1419}
+.attachment-preview{display:block;flex:0 0 auto;max-width:100%;border-radius:10px;overflow:hidden}
+.attachment-thumb{display:block;width:64px;height:52px;border-radius:10px;border:1px solid var(--line2);background:#0b1014;object-fit:contain}
+.attachment-icon{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:11px;border:1px solid #26323d;background:#121a21;color:#9fb0bf}
+.attachment-icon svg{width:22px;height:22px;display:block}
+.attachment-icon.kind-image{background:#12201a;border-color:#263a2b;color:#9fe08a}
+.attachment-icon.kind-doc{background:#141d29;border-color:#27364a;color:#8fc4f5}
+.attachment-icon.kind-sheet{background:#11231f;border-color:#22423a;color:#7ee0c0}
+.attachment-icon.kind-slides{background:#241a14;border-color:#47301f;color:#ffb37a}
+.attachment-icon.kind-code{background:#1d1a2a;border-color:#38305a;color:#c3a6ff}
+.attachment-icon.kind-video{background:#221722;border-color:#452e45;color:#f0a4e8}
+.attachment-icon.kind-audio{background:#1b1e2c;border-color:#333a5e;color:#9bb4ff}
+.attachment-icon.kind-archive{background:#22201a;border-color:#423b27;color:#e6cf8a}
+.attachment-main{display:grid;gap:4px;min-width:0}
+.attachment-title-row{display:flex;align-items:center;gap:7px;flex-wrap:wrap;min-width:0}
+.attachment-name{font-size:13px;font-weight:600;color:#eef3f7;overflow-wrap:anywhere;line-height:1.35}
+.attachment-type{font-size:9.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#a9b6c2;background:#18212a;border-radius:5px;padding:3px 6px;white-space:nowrap}
+.attachment-meta{display:flex;flex-wrap:wrap;align-items:center;gap:3px 7px;font-size:11px;color:var(--faint);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.attachment-meta .sep{opacity:.55}
+.attachment-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:flex-end}
+.attachment-actions .btn{min-height:0;padding:8px 11px;font-size:11.5px;white-space:nowrap}
 .attachment-upload{font-size:11px;color:var(--muted)}
-.attachment-upload>summary{cursor:pointer;font-weight:600;color:#a9b6c2;width:max-content}
-.attachment-upload-form{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px;padding:9px 10px;border:1px solid var(--line);border-radius:9px;background:#0c1115}
+.attachment-upload>summary{cursor:pointer;font-weight:600;color:#a9b6c2;width:max-content;list-style:none;display:inline-flex;align-items:center;gap:5px}
+.attachment-upload>summary::-webkit-details-marker{display:none}
+.attachment-upload>summary:hover{color:#e7edf2}
+.attachment-upload-form{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px;padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:#0c1115}
 .attachment-upload-form input[type=file]{font-size:11px;color:#b9c5cf;max-width:100%}
 .attachment-upload-hint{font-size:10px;color:var(--faint);flex-basis:100%;margin:0}
 .attachment-upload-error{font-size:10px;color:#ff8f8f;flex-basis:100%;margin:0}
-.attachment-delete{font-size:10px;color:var(--faint)}
-.attachment-delete>summary{display:inline-flex;padding:2px 4px;border-radius:5px;cursor:pointer;list-style:none}
+.attachment-delete{font-size:10px;color:var(--faint);margin:0}
+.attachment-delete>summary{display:inline-flex;align-items:center;padding:8px 9px;border-radius:8px;cursor:pointer;list-style:none;border:1px solid transparent}
 .attachment-delete>summary::-webkit-details-marker{display:none}
-.attachment-delete>summary:hover{color:#ff9c8a}
-.attachment-delete-form{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:4px;padding:7px 9px;border-radius:9px;background:#0f1418;border:1px solid var(--line2)}
+.attachment-delete>summary:hover{color:#ff9c8a;border-color:#3a201c;background:#1c1110}
+.attachment-delete-form{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:4px;padding:8px 10px;border-radius:10px;background:#0f1418;border:1px solid var(--line2)}
 .attachment-delete-confirm{margin:0;font-size:11px;font-weight:600;color:var(--text)}
-.chat-attachments{display:grid;gap:6px;margin-top:7px;max-width:100%}
-/* Direct replies */
-.chat-replies-item{list-style:none;margin-top:-3px}
-.chat-replies{list-style:none;margin:0 0 0 20px;padding:0 0 0 12px;border-left:2px solid #22303c;display:grid;gap:10px;min-width:0}
-.chat-reply{font-size:11px;color:var(--muted);margin-top:2px;max-width:100%}
-.chat-reply>summary{cursor:pointer;list-style:none;display:inline-flex;align-items:center;gap:5px;font-weight:600;font-size:11px;color:#b9c5cf;border:1px solid var(--line2);background:#0f1418;border-radius:7px;padding:5px 9px;user-select:none}
-.chat-reply>summary::-webkit-details-marker{display:none}
-.chat-reply>summary:hover{color:#fff;border-color:#3b4c5b}
-.chat-reply[open]>summary{color:var(--lime);border-color:#2c3a47}
-.chat-reply-form{display:grid;gap:8px;margin-top:7px;padding:10px;border:1px solid var(--line2);border-radius:10px;background:#0c1115;width:min(100%,520px);max-width:100%}
-.chat-reply-form textarea{min-height:64px;resize:vertical;background:#0b1014;border-color:var(--line2);color:var(--text);width:100%}
+.chat-attachments{display:grid;gap:6px;margin-top:8px;max-width:100%}
+/* Direct replies and message actions */
+.chat-actions{display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px;margin-top:8px;padding:0 2px;max-width:100%}
+.chat-turn.right .chat-actions{justify-content:flex-end}
+.chat-actions>details{margin:0;max-width:100%}
+.chat-actions>details>summary{cursor:pointer;list-style:none;display:inline-flex;align-items:center;gap:6px;min-height:31px;padding:6px 11px;border-radius:999px;border:1px solid var(--line2);background:#101820;color:#b9c5cf;font-size:11.5px;font-weight:600;line-height:1.2;user-select:none}
+.chat-actions>details>summary::-webkit-details-marker{display:none}
+.chat-actions>details>summary:hover{color:#fff;border-color:#3b4c5b;background:#131c24}
+.chat-actions>details>summary:focus-visible{outline:2px solid var(--lime);outline-offset:2px}
+.chat-reply>summary::before{content:"↩";font-size:13px;line-height:1;font-weight:700}
+.chat-reply[open]>summary{color:#0b0f0c;background:var(--lime);border-color:var(--lime)}
+.chat-reply[open]{flex:1 1 100%;width:min(100%,520px);max-width:520px}
+.chat-turn.right .chat-reply[open]{margin-left:auto}
+.chat-reply-form{display:grid;gap:8px;margin-top:8px;padding:11px;border:1px solid var(--line2);border-radius:12px;background:#0c1115;width:100%;max-width:100%}
+.chat-reply-form textarea{min-height:68px;resize:vertical;background:#0b1014;border-color:var(--line2);color:var(--text);width:100%}
 .chat-reply-row{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px}
 .chat-reply-file{display:grid;gap:3px;font-size:10.5px;color:#a9b6c2;min-width:0;flex:1 1 190px}
 .chat-reply-file input[type=file]{font-size:11px;color:#b9c5cf;max-width:100%}
-.chat-reply-form .btn{min-height:0;padding:8px 12px;font-size:12px}
-.chat-turn.right .chat-reply{align-self:flex-end}
-@media(max-width:640px){.chat-replies{margin-left:8px;padding-left:9px}.chat-reply-form{padding:8px}}
+.chat-reply-form .btn{min-height:0;padding:8px 13px;font-size:12px}
+.chat-delete>summary:hover{color:#ff9c8a;border-color:#3a201c;background:#1c1110}
+.chat-actions .attachment-upload-form{flex-basis:100%;width:min(100%,520px)}
+.chat-actions .attachment-delete[open]{flex:1 1 100%}
+.chat-actions .attachment-delete-form{flex-basis:100%;width:min(100%,420px)}
+.chat-turn.right .chat-actions .attachment-upload-form,.chat-turn.right .chat-actions .attachment-delete-form{margin-left:auto}
+.chat-replies-item{list-style:none;margin-top:-3px}
+.chat-replies{list-style:none;margin:0 0 0 20px;padding:0 0 0 12px;border-left:2px solid #22303c;display:grid;gap:10px;min-width:0}
+@media(max-width:640px){.chat-replies{margin-left:8px;padding-left:9px}.chat-actions{gap:6px}.chat-actions>details>summary{min-height:34px;padding:7px 12px}.chat-reply[open]{max-width:100%}.chat-reply-form{padding:9px}.attachment-item{grid-template-columns:auto minmax(0,1fr);align-items:start;padding:11px;gap:10px}.attachment-thumb{width:56px;height:48px}.attachment-icon{width:40px;height:40px;border-radius:10px}.attachment-actions{grid-column:1 / -1;justify-content:flex-start;padding-top:2px}.attachment-actions .btn{flex:1 1 auto;text-align:center}.attachment-delete{flex:0 0 auto}}
 </style>
 <?php endif; ?>
 </head>
@@ -788,7 +814,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && (string)($_GET['action']
         if (str_contains($msg, 'too large')) {
             $rawRespond(413, ['ok' => false, 'error' => 'Die Datei ist zu groß (maximal 10 MB).']);
         } elseif (str_contains($msg, 'type not allowed')) {
-            $rawRespond(400, ['ok' => false, 'error' => 'Dateityp nicht erlaubt. Erlaubt: png, jpg, jpeg, gif, webp, pdf, txt, md, zip, csv.']);
+            $rawRespond(400, ['ok' => false, 'error' => 'Dateityp nicht erlaubt. Erlaubt: ' . attachment_allowed_list() . '.']);
         } elseif (str_contains($msg, 'does not match') || str_contains($msg, 'Invalid image')) {
             $rawRespond(400, ['ok' => false, 'error' => 'Der Dateiinhalt passt nicht zum Dateityp.']);
         } elseif (str_contains($msg, 'Unknown task') || str_contains($msg, 'Unknown message')) {
@@ -909,7 +935,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                             if (str_contains($msg, 'too large')) {
                                 $replyError = 'Die Datei ist zu groß (maximal 10 MB).';
                             } elseif (str_contains($msg, 'type not allowed')) {
-                                $replyError = 'Dateityp nicht erlaubt. Erlaubt: png, jpg, jpeg, gif, webp, pdf, txt, md, zip, csv.';
+                                $replyError = 'Dateityp nicht erlaubt. Erlaubt: ' . attachment_allowed_list() . '.';
                             } elseif (str_contains($msg, 'does not match') || str_contains($msg, 'Invalid image')) {
                                 $replyError = 'Der Dateiinhalt passt nicht zum Dateityp.';
                             } else {
@@ -983,7 +1009,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                         } elseif (str_contains($msg, 'too large')) {
                             $replyError = 'Die Datei ist zu groß (maximal 10 MB).';
                         } elseif (str_contains($msg, 'type not allowed')) {
-                            $replyError = 'Dateityp nicht erlaubt. Erlaubt: png, jpg, jpeg, gif, webp, pdf, txt, md, zip, csv.';
+                            $replyError = 'Dateityp nicht erlaubt. Erlaubt: ' . attachment_allowed_list() . '.';
                         } elseif (str_contains($msg, 'does not match') || str_contains($msg, 'Invalid image')) {
                             $replyError = 'Der Dateiinhalt passt nicht zum Dateityp.';
                         } else {
@@ -1083,7 +1109,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                     if (str_contains($msg, 'too large')) {
                         $attachmentError = 'Die Datei ist zu groß (maximal 10 MB).';
                     } elseif (str_contains($msg, 'type not allowed')) {
-                        $attachmentError = 'Dateityp nicht erlaubt. Erlaubt: png, jpg, jpeg, gif, webp, pdf, txt, md, zip, csv.';
+                        $attachmentError = 'Dateityp nicht erlaubt. Erlaubt: ' . attachment_allowed_list() . '.';
                     } elseif (str_contains($msg, 'does not match') || str_contains($msg, 'Invalid image')) {
                         $attachmentError = 'Der Dateiinhalt passt nicht zum Dateityp.';
                     } elseif (str_contains($msg, 'Unknown task') || str_contains($msg, 'Unknown message')) {
@@ -1383,7 +1409,61 @@ function attachment_size_label(int $bytes): string
     return $bytes . ' B';
 }
 
-/** Render the attachment list with preview, download and delete controls. */
+function attachment_type_meta(string $filename, string $mime): array
+{
+    $ext = strtolower((string)pathinfo($filename, PATHINFO_EXTENSION));
+    $map = [
+        'png' => ['Bild', 'image'], 'jpg' => ['Bild', 'image'], 'jpeg' => ['Bild', 'image'],
+        'gif' => ['Bild', 'image'], 'webp' => ['Bild', 'image'], 'svg' => ['SVG', 'image'],
+        'pdf' => ['PDF', 'doc'], 'txt' => ['Text', 'doc'], 'md' => ['Markdown', 'doc'],
+        'csv' => ['CSV', 'sheet'], 'html' => ['HTML', 'code'], 'htm' => ['HTML', 'code'],
+        'css' => ['CSS', 'code'], 'js' => ['JS', 'code'], 'json' => ['JSON', 'code'],
+        'xml' => ['XML', 'code'], 'yml' => ['YAML', 'code'], 'yaml' => ['YAML', 'code'],
+        'docx' => ['Word', 'doc'], 'xlsx' => ['Excel', 'sheet'], 'pptx' => ['PowerPoint', 'slides'],
+        'mp4' => ['Video', 'video'], 'webm' => ['Video', 'video'], 'mp3' => ['Audio', 'audio'],
+        'zip' => ['ZIP', 'archive'],
+    ];
+    if (isset($map[$ext])) {
+        return ['label' => $map[$ext][0], 'kind' => $map[$ext][1]];
+    }
+    if (str_starts_with($mime, 'image/')) {
+        return ['label' => 'Bild', 'kind' => 'image'];
+    }
+    if (str_starts_with($mime, 'video/')) {
+        return ['label' => 'Video', 'kind' => 'video'];
+    }
+    if (str_starts_with($mime, 'audio/')) {
+        return ['label' => 'Audio', 'kind' => 'audio'];
+    }
+    return ['label' => $ext !== '' ? strtoupper($ext) : 'Datei', 'kind' => 'file'];
+}
+
+function attachment_icon_svg(string $kind): string
+{
+    $icons = [
+        'image' => '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M21 15l-5-5L5 20"/>',
+        'sheet' => '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16M15 4v16"/>',
+        'slides' => '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
+        'code' => '<path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13 5l-2 14"/>',
+        'video' => '<rect x="3" y="5" width="13" height="14" rx="2"/><path d="M16 10l5-3v10l-5-3z"/>',
+        'audio' => '<path d="M9 18V5l10-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="16" cy="16" r="3"/>',
+        'archive' => '<path d="M4 7h16v13H4z"/><path d="M3 4h18v3H3zM10 11h4"/>',
+        'doc' => '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h6"/>',
+    ];
+    $body = $icons[$kind] ?? $icons['doc'];
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' . $body . '</svg>';
+}
+
+function attachment_date_label(string $value): string
+{
+    $dt = DateTimeImmutable::createFromFormat('Y-m-d H:i:s', $value);
+    if ($dt === false) {
+        return $value === '' ? '–' : $value;
+    }
+    return $dt->format('d.m.Y H:i');
+}
+
+/** Render the attachment list with type, preview, size, date and controls. */
 function render_attachment_list(array $rows, int $taskId, bool $readOnly): void
 {
     if ($rows === []) {
@@ -1397,19 +1477,32 @@ function render_attachment_list(array $rows, int $taskId, bool $readOnly): void
     $token = (string)$att['token'];
     $mime = (string)$att['mime_type'];
     $filename = (string)$att['filename'];
-    $isImage = in_array($mime, ['image/png', 'image/jpeg', 'image/gif', 'image/webp'], true);
+    $isImage = attachment_is_previewable_mime($mime);
+    $meta = attachment_type_meta($filename, $mime);
     $downloadUrl = 'download.php?token=' . rawurlencode($token);
     $previewUrl = $downloadUrl . '&preview=1';
 ?>
 <li class="attachment-item" id="attachment-<?= $attachmentId ?>">
 <?php if ($isImage): ?>
-<a class="attachment-preview" href="<?= e($downloadUrl) ?>" target="_blank" rel="noopener"><img class="attachment-thumb" src="<?= e($previewUrl) ?>" alt="Vorschau: <?= e($filename) ?>" loading="lazy"></a>
+<a class="attachment-preview" href="<?= e($previewUrl) ?>" target="_blank" rel="noopener" title="Vorschau öffnen"><img class="attachment-thumb" src="<?= e($previewUrl) ?>" alt="Vorschau: <?= e($filename) ?>" loading="lazy"></a>
+<?php else: ?>
+<span class="attachment-icon kind-<?= e($meta['kind']) ?>" aria-hidden="true"><?= attachment_icon_svg($meta['kind']) ?></span>
 <?php endif; ?>
 <div class="attachment-main">
-<span class="attachment-name"><?= e($filename) ?></span>
-<span class="attachment-meta"><?= e(attachment_size_label((int)$att['size_bytes'])) ?> · <?= e((string)$att['uploaded_by']) ?> · <?= e((string)$att['created_at']) ?></span>
+<div class="attachment-title-row">
+<span class="attachment-name" title="<?= e($filename) ?>"><?= e($filename) ?></span>
+<span class="attachment-type"><?= e($meta['label']) ?></span>
+</div>
+<span class="attachment-meta">
+<span><?= e(attachment_size_label((int)$att['size_bytes'])) ?></span>
+<span class="sep" aria-hidden="true">·</span>
+<span><?= e(attachment_date_label((string)$att['created_at'])) ?></span>
+<span class="sep" aria-hidden="true">·</span>
+<span>von <?= e((string)$att['uploaded_by']) ?></span>
+</span>
 </div>
 <div class="attachment-actions">
+<?php if ($isImage): ?><a class="btn btn-ghost" href="<?= e($previewUrl) ?>" target="_blank" rel="noopener">Öffnen</a><?php endif; ?>
 <a class="btn btn-ghost" href="<?= e($downloadUrl) ?>" download>Herunterladen</a>
 <?php if (!$readOnly): ?>
 <details class="attachment-delete">
@@ -1443,9 +1536,9 @@ function render_attachment_upload(int $taskId, int $messageId, string $label): v
 <input type="hidden" name="csrf" value="<?= e((string)$_SESSION['csrf']) ?>">
 <input type="hidden" name="task_id" value="<?= $taskId ?>">
 <?php if ($messageId > 0): ?><input type="hidden" name="message_id" value="<?= $messageId ?>"><?php endif; ?>
-<input type="file" name="attachment" accept=".png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,.md,.zip,.csv" required>
+<input type="file" name="attachment" accept="<?= e(attachment_accept_list()) ?>" required>
 <button class="btn btn-ghost" type="submit">Hochladen</button>
-<p class="attachment-upload-hint">Erlaubt: png, jpg, jpeg, gif, webp, pdf, txt, md, zip, csv. Maximal 10 MB.</p>
+<p class="attachment-upload-hint">Erlaubt: <?= e(attachment_allowed_list()) ?>. Maximal 10 MB.</p>
 <span class="attachment-upload-error" role="alert"></span>
 </form>
 </details>
@@ -1663,6 +1756,7 @@ Offen für Antworten – neue Nachrichten bleiben in diesem Thread.
 <div class="chat-attachments"><?php render_attachment_list($msgAttachments, $tid, $archiveReadOnly); ?></div>
 <?php endif; ?>
 <?php if (!$archiveReadOnly): ?>
+<div class="chat-actions">
 <details class="chat-reply"<?= $isReplyError ? ' open' : '' ?>>
 <summary>Antworten</summary>
 <form class="chat-reply-form" method="post" action="uebersicht.php" enctype="multipart/form-data">
@@ -1672,17 +1766,13 @@ Offen für Antworten – neue Nachrichten bleiben in diesem Thread.
 <input type="hidden" name="reply_to" value="<?= $msgId ?>">
 <textarea name="text" rows="2" required placeholder="Antwort an <?= e($agent) ?> …"><?= $isReplyError ? e($replyDraft) : '' ?></textarea>
 <div class="chat-reply-row">
-<label class="chat-reply-file"><span>Bild oder Datei (optional)</span><input type="file" name="attachment" accept=".png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,.md,.zip,.csv"></label>
+<label class="chat-reply-file"><span>Bild oder Datei (optional)</span><input type="file" name="attachment" accept="<?= e(attachment_accept_list()) ?>"></label>
 <button class="btn" type="submit">Antwort senden</button>
 </div>
-<p class="attachment-upload-hint">Erlaubt: png, jpg, jpeg, gif, webp, pdf, txt, md, zip, csv. Maximal 10 MB.</p>
+<p class="attachment-upload-hint">Erlaubt: <?= e(attachment_allowed_list()) ?>. Maximal 10 MB.</p>
 </form>
 </details>
-<?php endif; ?>
-<?php if (!$archiveReadOnly): ?>
 <?php render_attachment_upload($tid, $msgId, 'Datei an Nachricht anhängen'); ?>
-<?php endif; ?>
-<?php if (!$archiveReadOnly): ?>
 <details class="chat-delete">
 <summary>Löschen</summary>
 <form class="chat-delete-form" method="post" action="uebersicht.php">
@@ -1695,6 +1785,7 @@ Offen für Antworten – neue Nachrichten bleiben in diesem Thread.
 <button class="btn btn-danger-ghost" type="submit">Ja, löschen</button>
 </form>
 </details>
+</div>
 <?php endif; ?>
 </div>
 <?php if ($side === 'right'): ?><span class="chat-avatar" aria-hidden="true"><?= e($initial) ?></span><?php endif; ?>

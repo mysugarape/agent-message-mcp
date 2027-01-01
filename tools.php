@@ -1295,6 +1295,64 @@ function attachment_safe_filename(string $name): string
 }
 
 /**
+ * Allowed upload types: extension => stored MIME type and the MIME types that
+ * finfo may report for this kind of file. HTML, SVG and other active content
+ * are never rendered inline: download.php always serves them as an attachment
+ * with nosniff and the sandbox CSP.
+ *
+ * @return array<string, array{mime: string, detect: list<string>}>
+ */
+function attachment_allowed_types(): array
+{
+    $ooxml = ['application/zip'];
+    return [
+        'png'  => ['mime' => 'image/png', 'detect' => ['image/png']],
+        'jpg'  => ['mime' => 'image/jpeg', 'detect' => ['image/jpeg']],
+        'jpeg' => ['mime' => 'image/jpeg', 'detect' => ['image/jpeg']],
+        'gif'  => ['mime' => 'image/gif', 'detect' => ['image/gif']],
+        'webp' => ['mime' => 'image/webp', 'detect' => ['image/webp']],
+        'svg'  => ['mime' => 'image/svg+xml', 'detect' => ['image/svg+xml', 'text/xml', 'application/xml', 'text/plain']],
+        'pdf'  => ['mime' => 'application/pdf', 'detect' => ['application/pdf']],
+        'txt'  => ['mime' => 'text/plain', 'detect' => ['text/plain']],
+        'md'   => ['mime' => 'text/markdown', 'detect' => ['text/markdown', 'text/plain', 'text/x-markdown']],
+        'csv'  => ['mime' => 'text/csv', 'detect' => ['text/csv', 'application/csv', 'application/vnd.ms-excel', 'text/x-csv', 'text/plain']],
+        'html' => ['mime' => 'text/html', 'detect' => ['text/html', 'application/xhtml+xml']],
+        'htm'  => ['mime' => 'text/html', 'detect' => ['text/html', 'application/xhtml+xml']],
+        'css'  => ['mime' => 'text/css', 'detect' => ['text/css', 'text/plain']],
+        'js'   => ['mime' => 'text/javascript', 'detect' => ['text/javascript', 'application/javascript', 'application/x-javascript', 'text/plain']],
+        'json' => ['mime' => 'application/json', 'detect' => ['application/json', 'text/json', 'text/plain']],
+        'xml'  => ['mime' => 'application/xml', 'detect' => ['application/xml', 'text/xml']],
+        'yml'  => ['mime' => 'text/yaml', 'detect' => ['text/yaml', 'application/yaml', 'text/plain', 'application/octet-stream']],
+        'yaml' => ['mime' => 'text/yaml', 'detect' => ['text/yaml', 'application/yaml', 'text/plain', 'application/octet-stream']],
+        'docx' => ['mime' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'detect' => array_merge(['application/vnd.openxmlformats-officedocument.wordprocessingml.document'], $ooxml)],
+        'xlsx' => ['mime' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'detect' => array_merge(['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'], $ooxml)],
+        'pptx' => ['mime' => 'application/vnd.openxmlformats-officedocument.presentationml.presentation', 'detect' => array_merge(['application/vnd.openxmlformats-officedocument.presentationml.presentation'], $ooxml)],
+        'mp4'  => ['mime' => 'video/mp4', 'detect' => ['video/mp4', 'application/mp4']],
+        'webm' => ['mime' => 'video/webm', 'detect' => ['video/webm', 'audio/webm']],
+        'mp3'  => ['mime' => 'audio/mpeg', 'detect' => ['audio/mpeg', 'audio/mp3', 'application/octet-stream']],
+        'zip'  => ['mime' => 'application/zip', 'detect' => ['application/zip', 'application/x-zip-compressed']],
+    ];
+}
+
+/** Comma-separated allowed extensions for messages and tool output. */
+function attachment_allowed_list(): string
+{
+    return implode(', ', array_keys(attachment_allowed_types()));
+}
+
+/** Value for the file picker accept attribute. */
+function attachment_accept_list(): string
+{
+    return implode(',', array_map(static fn(string $ext): string => '.' . $ext, array_keys(attachment_allowed_types())));
+}
+
+/** Only raster images are shown inline with preview=1. SVG and HTML never are. */
+function attachment_is_previewable_mime(string $mime): bool
+{
+    return in_array($mime, ['image/png', 'image/jpeg', 'image/gif', 'image/webp'], true);
+}
+
+/**
  * @return array{filename: string, ext: string, mime: string, size: int}
  */
 function attachment_validate_file(string $path, string $originalName, int $size): array
@@ -1304,20 +1362,9 @@ function attachment_validate_file(string $path, string $originalName, int $size)
     }
     $safeName = attachment_safe_filename($originalName);
     $ext = strtolower((string)pathinfo($safeName, PATHINFO_EXTENSION));
-    $allowed = [
-        'png'  => ['mime' => 'image/png', 'detect' => ['image/png']],
-        'jpg'  => ['mime' => 'image/jpeg', 'detect' => ['image/jpeg']],
-        'jpeg' => ['mime' => 'image/jpeg', 'detect' => ['image/jpeg']],
-        'gif'  => ['mime' => 'image/gif', 'detect' => ['image/gif']],
-        'webp' => ['mime' => 'image/webp', 'detect' => ['image/webp']],
-        'pdf'  => ['mime' => 'application/pdf', 'detect' => ['application/pdf']],
-        'txt'  => ['mime' => 'text/plain', 'detect' => ['text/plain']],
-        'md'   => ['mime' => 'text/markdown', 'detect' => ['text/markdown', 'text/plain', 'text/x-markdown']],
-        'zip'  => ['mime' => 'application/zip', 'detect' => ['application/zip', 'application/x-zip-compressed']],
-        'csv'  => ['mime' => 'text/csv', 'detect' => ['text/csv', 'application/csv', 'application/vnd.ms-excel', 'text/x-csv', 'text/plain']],
-    ];
+    $allowed = attachment_allowed_types();
     if ($ext === '' || !isset($allowed[$ext])) {
-        throw new ToolError('File type not allowed. Allowed: png, jpg, jpeg, gif, webp, pdf, txt, md, zip, csv');
+        throw new ToolError('File type not allowed. Allowed: ' . attachment_allowed_list());
     }
     $detected = '';
     if (class_exists('finfo')) {
@@ -1473,7 +1520,7 @@ function attachment_download_url(array $config, string $token, bool $preview = f
 function out_attachment(array $a, array $config): array
 {
     $url = attachment_download_url($config, (string)$a['token']);
-    $isImage = str_starts_with((string)$a['mime_type'], 'image/');
+    $isImage = attachment_is_previewable_mime((string)$a['mime_type']);
     return [
         'id' => (int)$a['id'],
         'task_id' => (int)$a['task_id'],
