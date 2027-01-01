@@ -122,7 +122,7 @@ check('overview returns 200 after login', $page['status'] === 200);
 $csrf = csrf($page['body']);
 check('overview has csrf', $csrf !== '');
 $thread = article($page['body'], $tid);
-check('thread shows upload forms for task and message', str_contains($thread, 'value="upload_attachment"') && str_contains($thread, 'enctype="multipart/form-data"') && str_contains($thread, 'name="attachment"') && str_contains($thread, 'accept=".png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,.md,.zip,.csv"'), 'task=' . substr($thread, 0, 300));
+check('thread shows upload forms for task and message', str_contains($thread, 'value="upload_attachment"') && str_contains($thread, 'enctype="multipart/form-data"') && str_contains($thread, 'name="attachment"') && str_contains($thread, 'accept=".' . implode(',.', array_keys(attachment_allowed_types())) . '"'), 'task=' . substr($thread, 0, 300));
 check('upload form has task and message target', str_contains($thread, 'name="message_id" value="' . $mid . '"') && substr_count($thread, 'value="upload_attachment"') >= 2);
 
 // --- unauthenticated upload/delete are rejected ------------------------------
@@ -155,6 +155,8 @@ $page2 = req('GET', $base . '?attached=' . $attId . '&open=' . $tid, null, $jar)
 $thread2 = article($page2['body'], $tid);
 check('upload success note is shown', str_contains($page2['body'], 'Anhang hochgeladen.'));
 check('thread shows attachment name and download button', str_contains($thread2, 'bild.png') && str_contains($thread2, 'Herunterladen') && str_contains($thread2, 'download.php?token=' . $token));
+check('attachment card shows type, size, date and uploader', str_contains($thread2, 'class="attachment-type">Bild<') && str_contains($thread2, 'class="attachment-meta"') && preg_match('/\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}/', $thread2) === 1 && str_contains($thread2, 'von Dev'), 'thread=' . substr($thread2, 0, 1200));
+check('image attachment has open and download actions', str_contains($thread2, '>Öffnen</a>') && str_contains($thread2, 'download.php?token=' . $token . '&amp;preview=1" target="_blank" rel="noopener">Öffnen</a>'));
 check('thread shows image preview', str_contains($thread2, '<img class="attachment-thumb" src="download.php?token=' . $token . '&amp;preview=1"') && str_contains($thread2, 'alt="Vorschau: bild.png"'), 'thread=' . substr($thread2, 0, 1000));
 check('thread shows delete button with confirm', str_contains($thread2, 'value="delete_attachment"') && str_contains($thread2, 'value="' . $attId . '"') && str_contains($thread2, 'Anhang wirklich löschen?'));
 
@@ -213,6 +215,53 @@ check('csv download has text/csv and attachment disposition', stripos($csvDownlo
 $csvPreview = req('GET', $downloadBase . '?token=' . $csvToken . '&preview=1');
 check('csv stays an attachment even with preview=1', $csvPreview['status'] === 200 && $csvPreview['body'] === $csvBytes && stripos($csvPreview['headers'], 'Content-Disposition: attachment;') !== false, $csvPreview['headers']);
 
+// --- upload HTML and SVG as download-only files ------------------------------
+$htmlBytes = "<!DOCTYPE html>\n<html><head><title>Test</title></head><body><h1>Hallo</h1><script>alert(1)</script></body></html>\n";
+$tmpHtml = tempnam(sys_get_temp_dir(), 'ui_html_');
+file_put_contents($tmpHtml, $htmlBytes);
+$uploadHtml = req('POST', $base, [
+    'action' => 'upload_attachment',
+    'csrf' => $csrf,
+    'task_id' => $tid,
+    'attachment' => new CURLFile($tmpHtml, 'text/html', 'seite.html'),
+], $jar);
+check('html upload redirects', $uploadHtml['status'] === 303 && preg_match('/[?&]attached=\d+/', $uploadHtml['headers']) === 1, $uploadHtml['status'] . ' ' . $uploadHtml['headers'] . ' ' . $uploadHtml['body']);
+$htmlRow = $pdo->query("SELECT * FROM attachments WHERE task_id = {$tid} AND filename = 'seite.html' ORDER BY id DESC LIMIT 1")->fetch();
+check('html saved in DB with text/html', $htmlRow && $htmlRow['mime_type'] === 'text/html' && (int)$htmlRow['size_bytes'] === strlen($htmlBytes), json_encode($htmlRow));
+$htmlToken = (string)($htmlRow['token'] ?? '');
+$htmlFilePath = attachment_file_path($htmlToken);
+check('html file stored byte-exact', $htmlFilePath !== '' && is_file($htmlFilePath) && file_get_contents($htmlFilePath) === $htmlBytes);
+$pageHtml = req('GET', $base . '?open=' . $tid, null, $jar);
+$threadHtml = article($pageHtml['body'], $tid);
+check('thread lists html with code icon and type label, no preview image', str_contains($threadHtml, 'seite.html') && str_contains($threadHtml, 'attachment-icon kind-code') && str_contains($threadHtml, 'class="attachment-type">HTML<') && !str_contains($threadHtml, 'attachment-thumb" src="download.php?token=' . $htmlToken));
+$htmlDownload = req('GET', $downloadBase . '?token=' . $htmlToken);
+check('html download is attachment with sandbox CSP and nosniff', $htmlDownload['status'] === 200 && $htmlDownload['body'] === $htmlBytes && stripos($htmlDownload['headers'], 'Content-Type: text/html; charset=utf-8') !== false && stripos($htmlDownload['headers'], 'Content-Disposition: attachment;') !== false && stripos($htmlDownload['headers'], 'X-Content-Type-Options: nosniff') !== false && stripos($htmlDownload['headers'], "Content-Security-Policy: default-src 'none'; sandbox") !== false, $htmlDownload['headers']);
+$htmlPreview = req('GET', $downloadBase . '?token=' . $htmlToken . '&preview=1');
+check('html stays an attachment even with preview=1', $htmlPreview['status'] === 200 && stripos($htmlPreview['headers'], 'Content-Disposition: attachment;') !== false, $htmlPreview['headers']);
+
+$svgBytes = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><script>alert(1)</script><rect width="10" height="10" fill="#c8f560"/></svg>';
+$tmpSvg = tempnam(sys_get_temp_dir(), 'ui_svg_');
+file_put_contents($tmpSvg, $svgBytes);
+$uploadSvg = req('POST', $base, [
+    'action' => 'upload_attachment',
+    'csrf' => $csrf,
+    'task_id' => $tid,
+    'attachment' => new CURLFile($tmpSvg, 'image/svg+xml', 'grafik.svg'),
+], $jar);
+check('svg upload redirects', $uploadSvg['status'] === 303 && preg_match('/[?&]attached=\d+/', $uploadSvg['headers']) === 1, $uploadSvg['status'] . ' ' . $uploadSvg['headers']);
+$svgRow = $pdo->query("SELECT * FROM attachments WHERE task_id = {$tid} AND filename = 'grafik.svg' ORDER BY id DESC LIMIT 1")->fetch();
+check('svg saved in DB with image/svg+xml', $svgRow && $svgRow['mime_type'] === 'image/svg+xml', json_encode($svgRow));
+$svgToken = (string)($svgRow['token'] ?? '');
+$svgFilePath = attachment_file_path($svgToken);
+check('svg file stored byte-exact', $svgFilePath !== '' && is_file($svgFilePath) && file_get_contents($svgFilePath) === $svgBytes);
+$pageSvg = req('GET', $base . '?open=' . $tid, null, $jar);
+$threadSvg = article($pageSvg['body'], $tid);
+check('svg has file icon entry and no inline image preview', str_contains($threadSvg, 'grafik.svg') && str_contains($threadSvg, 'class="attachment-type">SVG<') && !str_contains($threadSvg, '<img class="attachment-thumb" src="download.php?token=' . $svgToken . '&amp;preview=1"'));
+$svgDownload = req('GET', $downloadBase . '?token=' . $svgToken);
+check('svg download is attachment with sandbox CSP and nosniff', $svgDownload['status'] === 200 && $svgDownload['body'] === $svgBytes && stripos($svgDownload['headers'], 'Content-Type: image/svg+xml') !== false && stripos($svgDownload['headers'], 'Content-Disposition: attachment;') !== false && stripos($svgDownload['headers'], 'X-Content-Type-Options: nosniff') !== false && stripos($svgDownload['headers'], "Content-Security-Policy: default-src 'none'; sandbox") !== false, $svgDownload['headers']);
+$svgPreview = req('GET', $downloadBase . '?token=' . $svgToken . '&preview=1');
+check('svg stays an attachment even with preview=1', $svgPreview['status'] === 200 && stripos($svgPreview['headers'], 'Content-Disposition: attachment;') !== false, $svgPreview['headers']);
+
 // --- invalid type through the form -------------------------------------------
 $tmpPhp = tempnam(sys_get_temp_dir(), 'ui_php_');
 file_put_contents($tmpPhp, '<?php echo "bad";');
@@ -223,7 +272,17 @@ $uploadPhp = req('POST', $base, [
     'attachment' => new CURLFile($tmpPhp, 'application/x-php', 'evil.php'),
 ], $jar);
 check('php upload form is rejected (400)', $uploadPhp['status'] === 400 && str_contains($uploadPhp['body'], 'Dateityp nicht erlaubt'), $uploadPhp['status'] . ' ' . substr($uploadPhp['body'], 0, 300));
+check('rejected type error lists the clear allowed types', str_contains($uploadPhp['body'], 'Dateityp nicht erlaubt. Erlaubt: ' . attachment_allowed_list() . '.'), substr($uploadPhp['body'], 0, 600));
 check('rejected php upload creates no row or file', (int)$pdo->query("SELECT COUNT(*) FROM attachments WHERE filename LIKE '%evil%'")->fetchColumn() === 0);
+$tmpExe = tempnam(sys_get_temp_dir(), 'ui_exe_');
+file_put_contents($tmpExe, "MZ\x90\x00binary");
+$uploadExe = req('POST', $base, [
+    'action' => 'upload_attachment',
+    'csrf' => $csrf,
+    'task_id' => $tid,
+    'attachment' => new CURLFile($tmpExe, 'application/octet-stream', 'setup.exe'),
+], $jar);
+check('exe upload form is rejected with clear message (400)', $uploadExe['status'] === 400 && str_contains($uploadExe['body'], 'Dateityp nicht erlaubt. Erlaubt: ') && str_contains($uploadExe['body'], 'html, htm'), $uploadExe['status'] . ' ' . substr($uploadExe['body'], 0, 400));
 
 // --- delete via UI -----------------------------------------------------------
 $del = req('POST', $base, [
@@ -261,7 +320,10 @@ check('UI can delete message attachment', $delMsg['status'] === 303 && attachmen
 @unlink($tmpPng);
 @unlink($tmpTxt);
 @unlink($tmpCsv);
+@unlink($tmpHtml);
+@unlink($tmpSvg);
 @unlink($tmpPhp);
+@unlink($tmpExe);
 
 echo "Attachment UI tests: {$passed} passed, {$failed} failed\n";
 exit($failed === 0 ? 0 : 1);
