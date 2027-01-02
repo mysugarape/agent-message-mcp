@@ -152,7 +152,7 @@ function tool_catalogue(): array
         ],
         [
             'name' => 'get_task',
-            'description' => 'Get one task with all its messages (each with id, agent, text, is_question, is_system, reply_to, answered, created_at). Also works for archived tasks: the task, its result and its messages are returned in full, and archived_at shows when it moved to the archive. System lines (is_system=true) show status changes (claimed, waiting, answer received, done, cancelled). Marks all its messages as read for this token. Pass claim_id of your own claim to extend the lease while the task is in_progress.',
+            'description' => 'Get one task with all its messages (each with id, agent, text, is_question, is_system, reply_to, answered, created_at). Also works for archived tasks: the task, its result and its messages are returned in full, and archived_at shows when it moved to the archive. System lines (is_system=true) show status changes (claimed, waiting, answer received, done, cancelled). Marks all its messages as read for this token. claim_id is only returned to the token that owns the current claim; other tokens get null. Pass claim_id of your own claim to extend the lease while the task is in_progress. If you lost your own claim_id, call recover_claim with task_id.',
             'inputSchema' => [
                 'type' => 'object',
                 'properties' => [
@@ -174,7 +174,7 @@ function tool_catalogue(): array
         ],
         [
             'name' => 'add_message',
-            'description' => 'Add a message to a task (a thread). The sender is your display name from the overview page, or your token name if none is set. To answer a question or reply to a message, set reply_to to its message id; do not create a new task. A message without claim_id on a closed task (done, failed, cancelled) stays in the same thread and reopens the task as "open"; a message on a waiting task also answers it and reopens it as "open" (answer_task is the better choice: it returns the task to the same agent with a fresh lease). With your claim_id: extends the lease. With is_question=true (needs claim_id): the task waits as "waiting" until answered (set_waiting is the clearer tool, with an optional waiting_for). If an answered question already used all attempts, the task becomes failed.',
+            'description' => 'Add a message to a task (a thread). The sender is your display name from the overview page, or your token name if none is set. To answer a question or reply to a message, set reply_to to its message id; do not create a new task. A message without claim_id on a closed task (done, failed, cancelled) stays in the same thread and reopens the task as "open"; a message on a waiting task also answers it and reopens it as "open" (answer_task is the better choice: it returns the task to the same agent with a fresh lease). With your own claim_id: extends the lease. claim_id is only returned to the token that owns the claim; other tokens get null. With is_question=true (needs claim_id): the task waits as "waiting" until answered (set_waiting is the clearer tool, with an optional waiting_for). If an answered question already used all attempts, the task becomes failed.',
             'inputSchema' => [
                 'type' => 'object',
                 'properties' => [
@@ -298,6 +298,17 @@ function tool_catalogue(): array
                 'properties' => [
                     'task_id' => ['type' => 'integer', 'description' => 'Task id.'],
                     'claim_id' => ['type' => 'string', 'description' => 'Claim id from claim_task. Required for an in_progress task.'],
+                ],
+                'required' => ['task_id'],
+            ],
+        ],
+        [
+            'name' => 'recover_claim',
+            'description' => 'Get back the claim_id of your own claim after you lost it. Pass task_id. Only the token that owns the current claim (the token that claimed the task) receives the claim_id; any other token gets an error. Works while the task is in_progress or waiting. Every successful recovery writes a system line to the thread (Übernahme wiederhergestellt). If the claim was created before claim owner tracking or the lease expired, no claim_id can be recovered.',
+            'inputSchema' => [
+                'type' => 'object',
+                'properties' => [
+                    'task_id' => ['type' => 'integer', 'description' => 'Task id of your own claim.'],
                 ],
                 'required' => ['task_id'],
             ],

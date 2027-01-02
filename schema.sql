@@ -19,6 +19,9 @@ CREATE TABLE tasks (
     status       ENUM('open','in_progress','waiting','done','failed','cancelled') NOT NULL DEFAULT 'open',
     result       MEDIUMTEXT NULL,
     claim_id     CHAR(36) NULL,
+    -- Token name ('name' in config.php) that owns the current claim. NULL for
+    -- legacy claims created before claim ownership tracking.
+    claim_token  VARCHAR(100) NULL,
     lease_until  DATETIME NULL,
     waiting_since DATETIME NULL,
     waiting_for  VARCHAR(100) NULL,

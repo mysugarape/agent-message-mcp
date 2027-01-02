@@ -51,6 +51,7 @@ function mcp_tool_names(): array
         'answer_task',
         'finish_task',
         'cancel_task',
+        'recover_claim',
     ];
 }
 
@@ -107,6 +108,7 @@ function mcp_call_tool(array $config, array $client, string $name, array $args):
             'answer_task'    => tool_answer_task($pdo, $config, $client, $args),
             'finish_task'    => tool_finish_task($pdo, $config, $client, $args),
             'cancel_task'    => tool_cancel_task($pdo, $config, $client, $args),
+            'recover_claim'  => tool_recover_claim($pdo, $config, $client, $args),
         };
     } catch (ToolError $e) {
         return ['isError' => true, 'text' => $e->getMessage()];
@@ -347,8 +349,8 @@ function tool_get_task(PDO $pdo, array $config, array $client, array $args): arr
     }
 
     if ($claimId !== null) {
-        if (!in_array($task['status'], ['in_progress', 'waiting'], true) || $task['claim_id'] === null || !hash_equals((string)$task['claim_id'], $claimId)) {
-            throw new ToolError('Invalid claim_id for this task');
+        if (!in_array($task['status'], ['in_progress', 'waiting'], true) || !task_claim_matches($task, $claimId, (string)$client['name'])) {
+            throw invalid_claim_error();
         }
         if ($task['status'] === 'in_progress') {
             extend_lease($pdo, $config, $taskId);
@@ -377,7 +379,7 @@ function tool_get_task(PDO $pdo, array $config, array $client, array $args): arr
     mark_task_read($pdo, (string)$client['name'], $taskId, $lastMessageId);
 
     return [
-        'task' => out_task($task, $task['project_name'], true),
+        'task' => out_task($task, $task['project_name'], (string)$client['name']),
         'messages' => $messages,
     ];
 }
@@ -420,8 +422,8 @@ function tool_claim_task(PDO $pdo, array $config, array $client, array $args): a
 
         $claimId = bin2hex(random_bytes(16));
         $pdo->prepare(
-            "UPDATE tasks SET status = 'in_progress', claim_id = ?, lease_until = DATE_ADD(NOW(), INTERVAL ? MINUTE), attempts = attempts + 1 WHERE id = ?"
-        )->execute([$claimId, $leaseMinutes, (int)$task['id']]);
+            "UPDATE tasks SET status = 'in_progress', claim_id = ?, claim_token = ?, lease_until = DATE_ADD(NOW(), INTERVAL ? MINUTE), attempts = attempts + 1 WHERE id = ?"
+        )->execute([$claimId, (string)$client['name'], $leaseMinutes, (int)$task['id']]);
         add_system_message($pdo, (int)$task['id'], resolve_agent_name($pdo, (string)$client['name']), 'übernommen');
 
         $pdo->commit();
@@ -433,7 +435,7 @@ function tool_claim_task(PDO $pdo, array $config, array $client, array $args): a
     }
 
     $task = load_task($pdo, (int)$task['id']);
-    return ['task' => out_task($task, $task['project_name'], true)];
+    return ['task' => out_task($task, $task['project_name'], (string)$client['name'])];
 }
 
 function tool_add_message(PDO $pdo, array $config, array $client, array $args): array
@@ -465,8 +467,8 @@ function tool_add_message(PDO $pdo, array $config, array $client, array $args): 
         if ($task['status'] !== 'in_progress') {
             throw new ToolError("Task is not in progress (status: {$task['status']})");
         }
-        if ($task['claim_id'] === null || !hash_equals((string)$task['claim_id'], $claimId)) {
-            throw new ToolError('Invalid claim_id for this task');
+        if (!task_claim_matches($task, $claimId, (string)$client['name'])) {
+            throw invalid_claim_error();
         }
     }
 
@@ -503,7 +505,7 @@ function tool_add_message(PDO $pdo, array $config, array $client, array $args): 
             // Closed task: the message stays in the thread and the task goes
             // back to open (like a ticket). Attempts start again so the task
             // can be claimed once more.
-            $pdo->prepare("UPDATE tasks SET status = 'open', claim_id = NULL, lease_until = NULL, waiting_since = NULL, waiting_for = NULL, waiting_by = NULL, archived_at = NULL, attempts = 0 WHERE id = ?")
+            $pdo->prepare("UPDATE tasks SET status = 'open', claim_id = NULL, claim_token = NULL, lease_until = NULL, waiting_since = NULL, waiting_for = NULL, waiting_by = NULL, archived_at = NULL, attempts = 0 WHERE id = ?")
                 ->execute([$taskId]);
         } elseif ($task['status'] === 'waiting') {
             // Legacy answer path through add_message without claim_id: the task
@@ -511,11 +513,11 @@ function tool_add_message(PDO $pdo, array $config, array $client, array $args): 
             $maxAttempts = (int)$config['max_attempts'];
             if ((int)$task['attempts'] >= $maxAttempts) {
                 $reason = "Question answered, but the task already used all attempts ({$maxAttempts} of {$maxAttempts}). It cannot be claimed again; create a new task instead.";
-                $pdo->prepare("UPDATE tasks SET status = 'failed', result = ?, claim_id = NULL, lease_until = NULL, waiting_since = NULL, waiting_for = NULL, waiting_by = NULL WHERE id = ?")
+                $pdo->prepare("UPDATE tasks SET status = 'failed', result = ?, claim_id = NULL, claim_token = NULL, lease_until = NULL, waiting_since = NULL, waiting_for = NULL, waiting_by = NULL WHERE id = ?")
                     ->execute([$reason, $taskId]);
                 add_system_message($pdo, $taskId, $sender, 'fehlgeschlagen');
             } else {
-                $pdo->prepare("UPDATE tasks SET status = 'open', claim_id = NULL, lease_until = NULL, waiting_since = NULL, waiting_for = NULL, waiting_by = NULL WHERE id = ?")->execute([$taskId]);
+                $pdo->prepare("UPDATE tasks SET status = 'open', claim_id = NULL, claim_token = NULL, lease_until = NULL, waiting_since = NULL, waiting_for = NULL, waiting_by = NULL WHERE id = ?")->execute([$taskId]);
                 add_system_message($pdo, $taskId, $sender, 'Antwort erhalten');
             }
         }
@@ -536,7 +538,7 @@ function tool_add_message(PDO $pdo, array $config, array $client, array $args): 
 
     return [
         'message' => out_message($row, false),
-        'task' => out_task($task, $task['project_name'], true),
+        'task' => out_task($task, $task['project_name'], (string)$client['name']),
     ];
 }
 
@@ -579,7 +581,7 @@ function tool_delete_message(PDO $pdo, array $config, array $client, array $args
         throw new ToolError("You can only delete your own messages (message {$messageId} belongs to another sender)");
     }
 
-    $info = soft_delete_message($pdo, $config, $messageId, $sender, $taskId);
+    $info = soft_delete_message($pdo, $config, $messageId, $sender, $taskId, (string)$client['name']);
 
     return [
         'deleted' => true,
@@ -599,7 +601,7 @@ function tool_delete_message(PDO $pdo, array $config, array $client, array $args
  *
  * @return array{task_id: int, message_id: int, question_removed: bool, task: array}
  */
-function soft_delete_message(PDO $pdo, array $config, int $messageId, string $deletedBy, ?int $expectedTaskId = null): array
+function soft_delete_message(PDO $pdo, array $config, int $messageId, string $deletedBy, ?int $expectedTaskId = null, ?string $forToken = null): array
 {
     $pdo->beginTransaction();
     try {
@@ -668,7 +670,7 @@ function soft_delete_message(PDO $pdo, array $config, int $messageId, string $de
         'task_id' => $taskId,
         'message_id' => $messageId,
         'question_removed' => $questionRemoved,
-        'task' => out_task($fresh, $fresh['project_name'], true),
+        'task' => out_task($fresh, $fresh['project_name'], $forToken),
     ];
 }
 
@@ -813,8 +815,8 @@ function tool_set_waiting(PDO $pdo, array $config, array $client, array $args): 
     if ($task['status'] !== 'in_progress') {
         throw new ToolError("Task is not in progress (status: {$task['status']})");
     }
-    if ($task['claim_id'] === null || !hash_equals((string)$task['claim_id'], $claimId)) {
-        throw new ToolError('Invalid claim_id for this task');
+    if (!task_claim_matches($task, $claimId, (string)$client['name'])) {
+        throw invalid_claim_error();
     }
 
     $sender = resolve_agent_name($pdo, (string)$client['name']);
@@ -848,7 +850,7 @@ function tool_set_waiting(PDO $pdo, array $config, array $client, array $args): 
 
     return [
         'message' => out_message($message->fetch(), false),
-        'task' => out_task($task, $task['project_name'], true),
+        'task' => out_task($task, $task['project_name'], (string)$client['name']),
     ];
 }
 
@@ -938,7 +940,7 @@ function task_answer_waiting(PDO $pdo, array $config, int $taskId, string $text,
 
     return [
         'message' => out_message($message->fetch(), false),
-        'task' => out_task($task, $task['project_name'], true),
+        'task' => out_task($task, $task['project_name'], $actingToken),
     ];
 }
 
@@ -961,8 +963,8 @@ function tool_finish_task(PDO $pdo, array $config, array $client, array $args): 
     if ($task['status'] !== 'in_progress') {
         throw new ToolError("Task is not in progress (status: {$task['status']})");
     }
-    if ($task['claim_id'] === null || !hash_equals((string)$task['claim_id'], $claimId)) {
-        throw new ToolError('Invalid claim_id for this task');
+    if (!task_claim_matches($task, $claimId, (string)$client['name'])) {
+        throw invalid_claim_error();
     }
 
     $status = $ok ? 'done' : 'failed';
@@ -970,7 +972,7 @@ function tool_finish_task(PDO $pdo, array $config, array $client, array $args): 
 
     $pdo->beginTransaction();
     try {
-        $finish = $pdo->prepare("UPDATE tasks SET status = ?, result = ?, claim_id = NULL, lease_until = NULL, waiting_since = NULL, waiting_for = NULL, waiting_by = NULL, archived_at = NULL WHERE id = ? AND status = 'in_progress' AND claim_id = ?");
+        $finish = $pdo->prepare("UPDATE tasks SET status = ?, result = ?, claim_id = NULL, claim_token = NULL, lease_until = NULL, waiting_since = NULL, waiting_for = NULL, waiting_by = NULL, archived_at = NULL WHERE id = ? AND status = 'in_progress' AND claim_id = ?");
         $finish->execute([$status, $result, $taskId, $claimId]);
         if ($finish->rowCount() !== 1) {
             throw new ToolError('Task changed in the meantime. Reload and try again.');
@@ -1001,7 +1003,7 @@ function tool_finish_task(PDO $pdo, array $config, array $client, array $args): 
     }
 
     $task = load_task($pdo, $taskId);
-    return ['task' => out_task($task, $task['project_name'], true)];
+    return ['task' => out_task($task, $task['project_name'], (string)$client['name'])];
 }
 
 function tool_cancel_task(PDO $pdo, array $config, array $client, array $args): array
@@ -1022,10 +1024,10 @@ function tool_cancel_task(PDO $pdo, array $config, array $client, array $args): 
     // An in_progress task can only be cancelled by the agent that holds the claim.
     if ($task['status'] === 'in_progress' || $claimId !== null) {
         if ($claimId === null) {
-            throw new ToolError('Task is in progress by another agent. Pass the claim_id of your own claim to cancel it.');
+            throw new ToolError('Task is in progress by another agent. Pass the claim_id of your own claim to cancel it. If this is your own claim and you lost the claim_id, call recover_claim with task_id.');
         }
-        if ($task['claim_id'] === null || !hash_equals((string)$task['claim_id'], $claimId)) {
-            throw new ToolError('Invalid claim_id for this task');
+        if (!task_claim_matches($task, $claimId, (string)$client['name'])) {
+            throw invalid_claim_error();
         }
     }
 
@@ -1033,7 +1035,7 @@ function tool_cancel_task(PDO $pdo, array $config, array $client, array $args): 
 
     $pdo->beginTransaction();
     try {
-        $st = $pdo->prepare("UPDATE tasks SET status = 'cancelled', claim_id = NULL, lease_until = NULL, waiting_since = NULL, waiting_for = NULL, waiting_by = NULL WHERE id = ? AND status = ?");
+        $st = $pdo->prepare("UPDATE tasks SET status = 'cancelled', claim_id = NULL, claim_token = NULL, lease_until = NULL, waiting_since = NULL, waiting_for = NULL, waiting_by = NULL WHERE id = ? AND status = ?");
         $st->execute([$taskId, $task['status']]);
         if ($st->rowCount() !== 1) {
             throw new ToolError('Task changed in the meantime. Reload and try again.');
@@ -1048,7 +1050,45 @@ function tool_cancel_task(PDO $pdo, array $config, array $client, array $args): 
     }
 
     $task = load_task($pdo, $taskId);
-    return ['task' => out_task($task, $task['project_name'], true)];
+    return ['task' => out_task($task, $task['project_name'], (string)$client['name'])];
+}
+
+/**
+ * Recover the caller's own claim_id after it was lost. Only the token that
+ * owns the current claim (claim_token) gets the claim_id back. Every
+ * successful recovery writes a system line to the thread as an audit trail.
+ */
+function tool_recover_claim(PDO $pdo, array $config, array $client, array $args): array
+{
+    $taskId = arg_int($args, 'task_id', true);
+    if ($taskId === null || $taskId <= 0) {
+        throw new ToolError('Parameter task_id must be a positive task id');
+    }
+
+    expire_leases($pdo, $config);
+
+    $task = load_task($pdo, $taskId);
+    if ($task === null) {
+        throw new ToolError("Unknown task: {$taskId}");
+    }
+
+    $tokenName = (string)$client['name'];
+    if (!in_array($task['status'], ['in_progress', 'waiting'], true) || $task['claim_id'] === null) {
+        throw new ToolError("Task {$taskId} has no active claim (status: {$task['status']}). Nothing to recover.");
+    }
+
+    $owner = trim((string)($task['claim_token'] ?? ''));
+    if ($owner === '') {
+        throw new ToolError("Task {$taskId} has a claim without a recorded owner (created before claim owner tracking). The claim_id cannot be recovered; use the claim_id you already have or wait for the lease to expire.");
+    }
+    if (!hash_equals($owner, $tokenName)) {
+        throw new ToolError("Task {$taskId} is claimed by another token. Only the token that claimed it can recover the claim_id.");
+    }
+
+    $sender = resolve_agent_name($pdo, $tokenName);
+    add_system_message($pdo, $taskId, $sender, 'Übernahme wiederhergestellt');
+
+    return ['task' => out_task($task, $task['project_name'], $tokenName)];
 }
 
 // ---------------------------------------------------------------------------
@@ -1096,13 +1136,13 @@ function expire_leases(PDO $pdo, array $config): void
 
     // Lease expired and all attempts used -> failed.
     $pdo->prepare(
-        "UPDATE tasks SET status = 'failed', result = COALESCE(result, 'Lease expired. Maximum attempts reached.'), claim_id = NULL, lease_until = NULL
+        "UPDATE tasks SET status = 'failed', result = COALESCE(result, 'Lease expired. Maximum attempts reached.'), claim_id = NULL, claim_token = NULL, lease_until = NULL
          WHERE status = 'in_progress' AND lease_until IS NOT NULL AND lease_until < NOW() AND attempts >= ?"
     )->execute([$maxAttempts]);
 
     // Lease expired -> back to open.
     $pdo->prepare(
-        "UPDATE tasks SET status = 'open', claim_id = NULL, lease_until = NULL
+        "UPDATE tasks SET status = 'open', claim_id = NULL, claim_token = NULL, lease_until = NULL
          WHERE status = 'in_progress' AND lease_until IS NOT NULL AND lease_until < NOW()"
     )->execute();
 }
@@ -1206,7 +1246,42 @@ function out_message(array $m, bool $answered = false): array
     ];
 }
 
-function out_task(array $t, ?string $projectName, bool $withClaim = false): array
+/**
+ * True when claim_token records the caller as the owner of the current claim.
+ * Legacy claims without claim_token stay unowned (no token gets them back).
+ */
+function task_claim_visible(array $t, string $tokenName): bool
+{
+    if (($t['claim_id'] ?? null) === null) {
+        return false;
+    }
+    $owner = trim((string)($t['claim_token'] ?? ''));
+    return $owner !== '' && hash_equals($owner, $tokenName);
+}
+
+/**
+ * True when the claim_id matches and, if the owner is recorded, the caller is
+ * that owner. Legacy claims without claim_token only check the claim_id.
+ */
+function task_claim_matches(array $t, ?string $claimId, string $tokenName): bool
+{
+    if ($claimId === null || ($t['claim_id'] ?? null) === null || !hash_equals((string)$t['claim_id'], $claimId)) {
+        return false;
+    }
+    $owner = trim((string)($t['claim_token'] ?? ''));
+    return $owner === '' || hash_equals($owner, $tokenName);
+}
+
+function invalid_claim_error(): ToolError
+{
+    return new ToolError('Invalid claim_id for this task. If you lost the claim_id of your own claim, call recover_claim with task_id.');
+}
+
+/**
+ * Output of a task. claim_id is only included when a caller token is given,
+ * and it is filled only when that token owns the current claim.
+ */
+function out_task(array $t, ?string $projectName, ?string $forToken = null): array
 {
     $out = [
         'id' => (int)$t['id'],
@@ -1225,8 +1300,8 @@ function out_task(array $t, ?string $projectName, bool $withClaim = false): arra
         'created_at' => $t['created_at'],
         'updated_at' => $t['updated_at'],
     ];
-    if ($withClaim) {
-        $out['claim_id'] = $t['claim_id'];
+    if ($forToken !== null) {
+        $out['claim_id'] = task_claim_visible($t, $forToken) ? $t['claim_id'] : null;
     }
     return $out;
 }

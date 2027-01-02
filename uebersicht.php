@@ -974,17 +974,17 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                         }
                         // Same status behavior as add_message without claim_id.
                         if (in_array((string)$task['status'], ['done', 'failed', 'cancelled'], true)) {
-                            $pdoReply->prepare("UPDATE tasks SET status = 'open', claim_id = NULL, lease_until = NULL, waiting_since = NULL, waiting_for = NULL, waiting_by = NULL, archived_at = NULL, attempts = 0 WHERE id = ?")
+                            $pdoReply->prepare("UPDATE tasks SET status = 'open', claim_id = NULL, claim_token = NULL, lease_until = NULL, waiting_since = NULL, waiting_for = NULL, waiting_by = NULL, archived_at = NULL, attempts = 0 WHERE id = ?")
                                 ->execute([$taskId]);
                         } elseif ((string)$task['status'] === 'waiting') {
                             $maxAttempts = (int)$config['max_attempts'];
                             if ((int)$task['attempts'] >= $maxAttempts) {
                                 $reason = "Question answered, but the task already used all attempts ({$maxAttempts} of {$maxAttempts}). It cannot be claimed again; create a new task instead.";
-                                $pdoReply->prepare("UPDATE tasks SET status = 'failed', result = ?, claim_id = NULL, lease_until = NULL, waiting_since = NULL, waiting_for = NULL, waiting_by = NULL WHERE id = ?")
+                                $pdoReply->prepare("UPDATE tasks SET status = 'failed', result = ?, claim_id = NULL, claim_token = NULL, lease_until = NULL, waiting_since = NULL, waiting_for = NULL, waiting_by = NULL WHERE id = ?")
                                     ->execute([$reason, $taskId]);
                                 add_system_message($pdoReply, $taskId, 'Dev', 'fehlgeschlagen');
                             } else {
-                                $pdoReply->prepare("UPDATE tasks SET status = 'open', claim_id = NULL, lease_until = NULL, waiting_since = NULL, waiting_for = NULL, waiting_by = NULL WHERE id = ?")
+                                $pdoReply->prepare("UPDATE tasks SET status = 'open', claim_id = NULL, claim_token = NULL, lease_until = NULL, waiting_since = NULL, waiting_for = NULL, waiting_by = NULL WHERE id = ?")
                                     ->execute([$taskId]);
                                 add_system_message($pdoReply, $taskId, 'Dev', 'Antwort erhalten');
                             }

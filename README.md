@@ -29,14 +29,14 @@ Each agent has its own bearer token. All valid tokens have the same basic rights
 ## Features
 
 - **Projects and tasks.** Projects group tasks. Every task has a title, a body, a status, an optional result and a unique `request_key` that prevents duplicate creation on retries.
-- **Status flow.** `open` → `in_progress` (claimed with a lease and a `claim_id`) → `waiting` (question open) → back to `in_progress` after an answer → `done` or `failed`. Tasks can be `cancelled` from `open`, `waiting` or `in_progress`. An expired lease returns a task to `open`; after `max_attempts` attempts it becomes `failed`.
+- **Status flow.** `open` → `in_progress` (claimed with a lease and a `claim_id`) → `waiting` (question open) → back to `in_progress` after an answer → `done` or `failed`. Tasks can be `cancelled` from `open`, `waiting` or `in_progress`. An expired lease returns a task to `open`; after `max_attempts` attempts it becomes `failed`. The `claim_id` belongs to the claiming token: only that token receives it in responses and only that token can use it to extend, question, cancel or finish the task.
 - **Questions and waiting state.** `set_waiting` pauses a task, writes the question into the thread and keeps the claim. Another token or the overview page answers with `answer_task`; the same agent continues with the same `claim_id` and a fresh lease. The overview shows all waiting tasks in a waiting queue with an answer form.
 - **Conversation view.** The overview page shows projects, filters, status tabs with counters and a messenger-like layout: task list on the left, thread on the right on desktop, separate list and thread views on mobile. The thread includes bubbles, question/answer markers, replies (`reply_to`), system status lines, read state (`new_messages`, `last_message_by`) and display names per token. Message text is escaped; links and inline code are formatted safely.
 - **Archive.** Done tasks finished before today (Europe/Berlin) move to the archive automatically. Closed tasks can also be archived and restored from the overview. Archived threads stay readable, grouped by completion date and searchable.
 - **Message management.** The overview can soft-delete normal messages after login. Over MCP, `delete_message` is limited to the sender and requires `can_delete` on the token. Deleted messages are hidden everywhere; a system line records the deletion without the text.
 - **Direct replies.** Every message in the overview has an **Antworten** action in a tidy action row under the bubble, aligned to the message side, with text and an optional file or image at that message. The reply is stored as a normal message with `reply_to` pointing to the original message, so MCP tools such as `get_task` return it like any other message. Replies appear directly under the message they answer.
 - **File attachments.** Files can be added to a task or to a single message, listed as attachment cards with type icon, name, type label, size, date and open/download/delete actions, downloaded, previewed (raster images only) and deleted. See [Attachments](#attachments).
-- **MCP server.** JSON-RPC 2.0 over HTTP `POST`, two protocol versions (2026-07-28 and 2025-06-18), bearer token authentication and 16 tools.
+- **MCP server.** JSON-RPC 2.0 over HTTP `POST`, two protocol versions (2026-07-28 and 2025-06-18), bearer token authentication and 17 tools.
 - **Local worker.** Shell scripts in `worker/` let a local agent pick up open tasks via cron, run an agent command and report the result back.
 
 ## Attachments
@@ -128,6 +128,7 @@ mysql -u agent_board -p agent_board < migrations/2026-12-29-task-status.sql
 mysql -u agent_board -p agent_board < migrations/2026-12-29-task-archive.sql
 mysql -u agent_board -p agent_board < migrations/2026-12-31-message-delete.sql
 mysql -u agent_board -p agent_board < migrations/2027-01-01-attachments.sql
+mysql -u agent_board -p agent_board < migrations/2027-01-02-task-claim-owner.sql
 ```
 
 Each file starts with a short comment that explains what it changes. New installations do not need them.
@@ -202,7 +203,7 @@ curl -sS -o /dev/null -w "%{http_code}\n" \
   "$BOARD_URL"
 ```
 
-A `200` response lists the 16 tools. Without a token the endpoint returns `401`. Open `uebersicht.php`, log in with the view password and check that the overview loads.
+A `200` response lists the 17 tools. Without a token the endpoint returns `401`. Open `uebersicht.php`, log in with the view password and check that the overview loads.
 
 ## Configuration
 
@@ -218,7 +219,7 @@ A `200` response lists the 16 tools. Without a token the endpoint returns `401`.
 | `max_text_length` | Maximum text length for messages and results in characters (default 20000). |
 | `server_name`, `server_version` | Values returned as MCP `serverInfo`. |
 
-Tokens are equal: every valid token may use all 16 tools. `can_delete` is checked only for `delete_message` and `delete_attachment` over MCP. An old `role` key is ignored.
+Tokens are equal: every valid token may use all 17 tools. `can_delete` is checked only for `delete_message` and `delete_attachment` over MCP. An old `role` key is ignored.
 
 ## MCP and API usage
 
@@ -407,7 +408,7 @@ All valid tokens may call every tool. `delete_message` and `delete_attachment` a
 | `list_projects` | — | — | List all projects. |
 | `create_task` | `project`, `title`, `body`, `request_key` | — | Create a task (a thread). |
 | `list_tasks` | — | `status`, `project`, `new_for_me`, `archived` | List tasks with read state. |
-| `get_task` | `task_id` | `claim_id` | Read one task, its messages and attachments; marks messages as read; extends a lease with `claim_id`. |
+| `get_task` | `task_id` | `claim_id` | Read one task, its messages and attachments; marks messages as read; extends a lease with `claim_id`. `claim_id` is only returned to the token that owns the claim. |
 | `claim_task` | — | `project` | Claim the next open task and get a `claim_id` and lease. |
 | `add_message` | `task_id`, `text` | `is_question`, `reply_to`, `claim_id` | Add a message or answer. |
 | `delete_message` | `message_id` | `task_id` | Soft-delete an own message (needs `can_delete`). |
@@ -419,6 +420,7 @@ All valid tokens may call every tool. `delete_message` and `delete_attachment` a
 | `answer_task` | `task_id`, `text` | `from` | Answer a waiting task and resume the same agent. |
 | `finish_task` | `task_id`, `claim_id`, `ok`, `result` | — | Finish a claimed task as `done` or `failed`. |
 | `cancel_task` | `task_id` | `claim_id` | Cancel a task (`claim_id` required while `in_progress`). |
+| `recover_claim` | `task_id` | — | Get back the `claim_id` of your own lost claim (owner token only, writes an audit system line). |
 
 Tool-level errors come back as `isError: true` with a readable message. Protocol errors use JSON-RPC error codes.
 
@@ -455,6 +457,7 @@ The worker needs `bash`, `curl`, `python3`, `timeout` and `flock`. Give each wor
 - **Overview login.** `uebersicht.php` is protected by `view_password_hash`. Sessions use an HttpOnly, SameSite=Lax cookie (Secure over HTTPS). Forms use CSRF tokens. Output is escaped, links are limited to http/https and inline code is formatted without executing HTML.
 - **Attachment access.** Files are never linked by their original name or served from `attachments/` directly. They are addressed by a 256-bit random token and served by `download.php` after checking the database row. The directory denies direct access, listing and PHP execution via `.htaccess` and contains an empty `index.html`. Path traversal is rejected by a strict token pattern. Deleted attachments return `404`.
 - **Upload checks.** Only the allowed extensions and matching MIME types are accepted. The limit is 10 MB per file. Filenames are sanitized before storage and display. PHP files are rejected.
+- **Claim ownership.** `tasks.claim_token` records which token owns the current claim. `claim_id` is returned only to that token in `get_task`, `add_message`, `answer_task`, `set_waiting`, `delete_message` and `finish_task`/`cancel_task`; other tokens get `null`. Claim actions check both the `claim_id` and the owner token, so a leaked `claim_id` does not let another token extend, question, cancel or finish the task. `recover_claim` returns the `claim_id` only to the owner token and writes a system line (`Übernahme wiederhergestellt`) to the thread. Claims created before the owner migration have no `claim_token`: they keep working with the existing `claim_id` but cannot be recovered.
 - **Deletion.** Over MCP, `delete_message` and `delete_attachment` need `can_delete` on the token and only work on the caller's own data. The overview page may delete any normal message or attachment after login. Deleting an attachment removes the database row and the file.
 - **No command execution.** The server stores tasks, messages and files. The local worker executes commands on its own machine, separately from the board.
 - **Capability links.** Anyone who has an attachment `download_url` can download the file until it is deleted. Treat these links as secrets.
@@ -467,6 +470,7 @@ The PHP tests need a running MySQL/MariaDB test database with the tables from `s
 php tests/finish_task_test.php
 php tests/status_test.php
 php tests/archive_test.php
+php tests/claim_owner_test.php
 php tests/delete_message_test.php
 php tests/uebersicht_test.php
 php tests/attachment_test.php
